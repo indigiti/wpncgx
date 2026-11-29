@@ -9,7 +9,8 @@ final class VisualAccess {
         register_rest_route('ncg/v1','/visual-metrics',[
             'methods'=>'GET','permission_callback'=>static function(): bool {return current_user_can('manage_options');},
             'callback'=>static function() {
-                $r=new \WP_REST_Response(VisualMetrics::payload());
+                try { $r=new \WP_REST_Response(VisualMetrics::payload()); }
+                catch (\Throwable $e) { $r=new \WP_REST_Response(['error'=>'metrics_unavailable'],503); }
                 $r->header('Cache-Control','private, no-store, max-age=0');return $r;
             }
         ]);

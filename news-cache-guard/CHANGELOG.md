@@ -1,3 +1,10 @@
+# v1.4.0-rc1 — Visual Intelligence Dashboard (testing)
+
+- Responsive admin-only local SVG charts, dark/light/system themes, configurable widgets, service transitions and comparisons.
+- Opt-in 15-minute history with seven-day retention, protected REST and CSV/JSON export.
+- Optional Linux, Redis, database and external host telemetry; unknown values are not simulated.
+- See VISUAL-INTELLIGENCE.md for configuration, scope, security and remaining provider-specific staging acceptance.
+
 # v1.3.0-rc1 — Private content acceleration preview (testing)
 
 - Opt-in bounded JSON read models, lifecycle invalidation, private storage, diagnostics, warming and CLI.

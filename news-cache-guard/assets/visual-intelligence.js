@@ -24,8 +24,6 @@
   const icons = {
     activity:[['path',{d:'M22 12h-4l-3 9L9 3l-3 9H2'}]],
     shield:[['path',{d:'M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.7 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.3-2.8a1 1 0 0 1 1.4 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z'}]],
-    database:[['ellipse',{cx:12,cy:5,rx:9,ry:3}],['path',{d:'M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0'}]],
-    cpu:[['rect',{x:4,y:4,width:16,height:16,rx:2}],['rect',{x:9,y:9,width:6,height:6}],['path',{d:'M9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2'}]],
     zap:[['path',{d:'m13 2-9 12h7l-1 8 10-12h-7l1-8z'}]],
     layers:[['path',{d:'m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5'}]]
   };
@@ -34,42 +32,28 @@
     for(const [tag,attrs] of icons[name]||icons.activity)node.append(svg(tag,attrs));return node;
   }
   const defs=[
-    {id:'traffic',title:'Origin traffic',unit:'requests',key:'origin_requests',kind:'daily',icon:'activity',note:'Guard-observed requests only · UTC counter deltas'},
-    {id:'security',title:'Rate-limit decisions',unit:'events',key:'blocked_429',kind:'daily',icon:'shield',note:'Recorded HTTP 429 decisions · not all traffic'},
-    {id:'scanner',title:'Scanner rejections',unit:'events',key:'scanner_rejected',kind:'daily',icon:'shield',note:'Guard-recorded scanner rejection events'},
+    {id:'traffic',title:'Guard-observed requests',unit:'requests',key:'origin_requests',kind:'daily',icon:'activity',note:'Requests reaching the Guard layer, not total website traffic'},
+    {id:'security',title:'Rate-limit decisions',unit:'events',key:'blocked_429',kind:'daily',icon:'shield',note:'Recorded HTTP 429 decisions'},
     {id:'denied',title:'Forbidden decisions',unit:'events',key:'blocked_403',kind:'daily',icon:'shield',note:'Recorded HTTP 403 decisions'},
-    {id:'dryrun',title:'Dry-run decisions',unit:'events',key:'would_block',kind:'daily',icon:'shield',note:'Would block · not actual blocked traffic'},
-    {id:'latency',title:'Origin response time',unit:'ms',key:'origin_latency_ms',icon:'activity',note:'Optional host telemetry · not PHP admin elapsed time'},
-    {id:'sql',title:'Database probe latency',unit:'ms',key:'db_probe_ms',icon:'database',note:'Scheduled SELECT 1 round trip · not page query latency'},
-    {id:'sqlrate',title:'Database questions',unit:'queries',key:'db_queries_total',kind:'counter',icon:'database',note:'Optional database-wide status · interval change'},
-    {id:'slow',title:'Slow queries',unit:'queries',key:'db_slow_total',kind:'counter',icon:'database',note:'Optional database-wide status · interval change'},
-    {id:'connections',title:'Database connections',unit:'connections',key:'db_threads',icon:'database',note:'Optional database-wide threads connected'},
-    {id:'redis',title:'Redis throughput',unit:'ops/s',key:'redis_ops',icon:'database',note:'Optional instance-wide INFO stats'},
-    {id:'redismem',title:'Redis memory',unit:'MiB',key:'redis_mib',icon:'database',note:'Optional instance-wide used memory'},
-    {id:'rediscap',title:'Redis memory limit',unit:'MiB',key:'redis_max_mib',icon:'database',note:'Zero means no configured maxmemory limit'},
-    {id:'evictions',title:'Redis evictions',unit:'keys',key:'redis_evicted',kind:'counter',icon:'database',note:'Optional instance-wide counter changes'},
-    {id:'redishit',title:'Redis keyspace hit ratio',unit:'%',key:'redis_ratio',icon:'database',note:'Interval hits / (hits + misses) · all instance clients'},
-    {id:'cache',title:'HTML cache HIT ratio',unit:'%',key:'cache_hit_percent',icon:'layers',note:'External measured provider telemetry only'},
-    {id:'edge',title:'CDN HIT ratio',unit:'%',key:'edge_hit_percent',icon:'layers',note:'External measured edge telemetry only'},
-    {id:'cpu',title:'CPU utilization',unit:'%',key:'cpu_percent',icon:'cpu',note:'Optional local or external host telemetry'},
-    {id:'ram',title:'RAM utilization',unit:'%',key:'ram_percent',icon:'cpu',note:'Optional host-wide memory utilization'},
-    {id:'disk',title:'Disk utilization',unit:'%',key:'disk_percent',icon:'cpu',note:'Optional WordPress filesystem usage'},
-    {id:'bandwidth',title:'Bandwidth counter',unit:'bytes',key:'bandwidth_bytes',kind:'counter',icon:'activity',note:'Optional cumulative provider bytes · interval change'},
-    {id:'php',title:'Collector PHP memory',unit:'MiB',key:'php_peak_mib',icon:'cpu',note:'Peak memory of scheduled collector request only'},
-    {id:'phpqueries',title:'Collector SQL count',unit:'queries',key:'sample_sql_count',icon:'database',note:'Queries so far in the scheduled collector request'},
-    {id:'slots',title:'Snapshot storage',unit:'slots',key:'snapshot_slots',max:256,icon:'layers',note:'Occupied private JSON slots · not archive size'},
+    {id:'scanner',title:'Scanner rejections',unit:'events',key:'scanner_rejected',kind:'daily',icon:'shield',note:'Guard-recorded scanner rejection events'},
+    {id:'dryrun',title:'Dry-run decisions',unit:'events',key:'would_block',kind:'daily',icon:'shield',note:'Would block, not actual blocks'},
+    {id:'xmlrpc',title:'XML-RPC rejections',unit:'events',key:'xmlrpc_rejected',kind:'daily',icon:'shield',note:'Recorded XML-RPC rejections'},
+    {id:'notfound',title:'Origin 404s observed',unit:'events',key:'origin_404',kind:'daily',icon:'activity',note:'Recorded by Guard'},
+    {id:'protected',title:'Protected origin requests',unit:'requests',key:'protected_origins',kind:'daily',icon:'shield',note:'Recorded protected-origin traffic'},
+    {id:'regeneration',title:'Fresh regeneration permissions',unit:'events',key:'fresh_regeneration_permission',kind:'daily',icon:'zap',note:'Permissions recorded by the plugin; not completed purges or HITs'},
+    {id:'slots',title:'Snapshot slots',unit:'slots',key:'snapshot_slots',max:256,icon:'layers',note:'Occupied private JSON slots, not archive size'},
+    {id:'snapshotbytes',title:'Plugin snapshot storage',unit:'MiB',key:'snapshot_bytes',scale:1048576,icon:'layers',note:'Bytes occupied by private JSON records only'},
     {id:'articles',title:'Approved public articles',unit:'articles',key:'public_articles',max:50,icon:'zap',note:'Current valid public bundle only'},
-    {id:'snapshotbytes',title:'Private snapshot storage',unit:'MiB',key:'snapshot_bytes',scale:1048576,icon:'layers',note:'Bytes occupied by private JSON records'},
-    {id:'lease',title:'Public lease remaining',unit:'s',key:'public_lease_seconds',max:120,icon:'zap',note:'Current readable lease; unavailable when revoked/expired'},
-    {id:'worker',title:'Collector schedule delay',unit:'s',key:'cron_delay_seconds',icon:'activity',note:'Delay of next scheduled sampling event'}
+    {id:'lease',title:'Public lease remaining',unit:'s',key:'public_lease_seconds',max:120,icon:'zap',note:'Readable lease; unavailable when revoked or expired'},
+    {id:'worker',title:'Metrics collection delay',unit:'s',key:'cron_delay_seconds',icon:'activity',note:'Delay of the plugin’s next metrics collection event'},
+    {id:'pending',title:'Regeneration pending',unit:'',key:'snapshot_pending',binary:true,icon:'zap',note:'Plugin snapshot generation status'}
   ];
   const groups=[
-    ['Traffic & security',['traffic','latency','security','denied','scanner','dryrun','bandwidth']],
-    ['Infrastructure',['cpu','ram','disk','php','phpqueries','sql','sqlrate','slow','connections']],
-    ['Cache & Redis',['cache','edge','redis','redismem','rediscap','evictions','redishit']],
-    ['Content acceleration & workers',['slots','snapshotbytes','articles','lease','worker']]
+    ['Origin protection & security',['traffic','security','denied','scanner','dryrun','xmlrpc','notfound','protected']],
+    ['Content acceleration & cache actions',['regeneration','slots','snapshotbytes','articles','lease','pending']],
+    ['Plugin collection',['worker']]
   ];
-  const defaultHidden=['denied','scanner','dryrun','bandwidth','phpqueries','sqlrate','slow','connections','rediscap','evictions','redishit','snapshotbytes'];
+  const defaultHidden=['xmlrpc','notfound','protected'];
   let hidden = get('hidden',defaultHidden);
   if (!Array.isArray(hidden)) hidden=[];
   hidden=hidden.filter(k=>defs.some(d=>d.id===k));
@@ -92,17 +76,14 @@
   function series(d,rows) {
     return rows.map((r,i)=>{
       let v=r.values[d.key];
-      if(d.key==='redis_ratio') {
-        const h=i?delta(rows[i-1],r,'redis_hits',false):null,m=i?delta(rows[i-1],r,'redis_misses',false):null;
-        v=h!==null&&m!==null&&h+m>0?100*h/(h+m):null;
-      } else if(d.kind) v=i?delta(rows[i-1],r,d.key,d.kind==='daily'):null;
+      if(d.kind) v=i?delta(rows[i-1],r,d.key,d.kind==='daily'):null;
       return {t:r.time,v:valid(v)?v/(d.scale||1):null};
     });
   }
   function chart(points,d,start,end) {
     const node=svg('svg',{viewBox:'0 0 310 106',role:'img','aria-label':d.title+' recorded history',class:'ncgv-chart'});
     const values=points.filter(p=>p.v!==null);
-    const max=d.max|| (d.unit==='%'?100:Math.max(1,...values.map(p=>p.v)));
+    const max=d.max|| (d.binary?1:Math.max(1,...values.map(p=>p.v)));
     const left=31,right=306,top=6,bottom=82;
     for(let i=0;i<=2;i++){
       const y=top+(bottom-top)*i/2;
@@ -146,10 +127,10 @@
       const header=el('div','ncgv-card-head');header.append(icon(d.icon),el('h3','',d.title));card.append(header);
       const points=series(d,rows),observed=points.filter(p=>p.v!==null);
       const current=data.current[d.key];
-      const live=['slots','snapshotbytes','articles','lease','worker'].includes(d.id);
+      const live=!d.kind;
       const last=points[points.length-1];
       const value=live||d.kind==='daily'?(valid(current)?current/(d.scale||1):null):(last?.v??null);
-      card.append(el('strong','ncgv-value',fmt(value,d.unit)));
+      card.append(el('strong','ncgv-value',d.binary?(value===1?'Pending':value===0?'Applied':'Unavailable'):fmt(value,d.unit)));
       card.append(el('small','ncgv-note',d.kind==='daily'?'Current UTC-day count · chart shows interval deltas':d.note));
       if(d.kind==='daily')card.append(el('small','ncgv-note',d.note));
       if(d.max&&valid(value)){
@@ -162,15 +143,14 @@
         const a=observed[0].v,b=observed[observed.length-1].v;
         card.append(el('small','ncgv-compare','First → last observed: '+fmt(a,d.unit)+' → '+fmt(b,d.unit)));
       }
-      if(d.unit==='%'&&valid(value)&&['cpu','ram','disk'].includes(d.id)&&value>=85)
-        card.append(el('small','ncgv-warning','Warning: sampled utilization ≥ 85%'));
+      if(d.id==='slots'&&valid(value)&&value>=230)card.append(el('small','ncgv-warning','Snapshot slots approaching capacity'));
       if(d.id==='worker'&&valid(value)&&value>1800)card.append(el('small','ncgv-warning','Sampling schedule overdue'));
       cards.append(card);
       }
     }
-    const timeline=$('ncgv-timeline');timeline.replaceChildren(el('h3','','Service signals & recent changes'));
+    const timeline=$('ncgv-timeline');timeline.replaceChildren(el('h3','','Plugin modules, integrations & recent changes'));
     const c=data.current;
-    const states=[['object_cache','Persistent object cache'],['lite_speed','LiteSpeed detected'],['breeze','Breeze detected'],['worker_enabled','Worker Guard configured'],['snapshot_enabled','Snapshot engine enabled'],['public_configured','Public producer configured'],['snapshot_pending','Generation pending'],['edge_purge_ok','Last edge purge successful']];
+    const states=[['bot_enabled','Bot protection module'],['worker_enabled','Worker Guard module'],['editorial_enabled','Editorial module'],['post_history_enabled','Post History module'],['reports_enabled','Reporting module'],['media_uploads_enabled','Upload policy module'],['category_creation_enabled','Category policy module'],['featured_alt_enabled','Featured image alt policy'],['snapshot_enabled','Snapshot engine enabled'],['public_configured','Public producer configured'],['snapshot_pending','Generation pending'],['object_cache','Persistent object cache available to Guard'],['lite_speed','LiteSpeed integration detected'],['breeze','Breeze integration detected'],['edge_configured','Plugin Cloudflare adapter configured'],['edge_purge_ok','Last plugin edge purge successful']];
     const list=el('div','ncgv-services');
     for(const [key,label] of states){
       const row=el('div','ncgv-service');row.append(el('span','',label),el('strong','',c[key]===1?'Yes':c[key]===0?'No':'Unavailable'));list.append(row);
@@ -184,7 +164,7 @@
     const eventList=el('ol','ncgv-events');
     changes.slice(-8).reverse().forEach(e=>eventList.append(el('li','',new Date(e.time*1000).toLocaleString()+' · '+e.label)));
     if(!changes.length)eventList.append(el('li','','No recorded service transitions'));
-    timeline.append(eventList,el('small','ncgv-note','Sampled configuration changes, not complete request or publishing audit. Existing publishing timeline remains below.'));
+    timeline.append(eventList,el('small','ncgv-note','Sampled plugin state changes, not complete request or publishing audit. Existing publishing timeline remains below.'));
   }
   async function refresh(force=false){
     if(document.hidden||inFlight||Date.now()-lastFetch< (force?5000:60000))return;

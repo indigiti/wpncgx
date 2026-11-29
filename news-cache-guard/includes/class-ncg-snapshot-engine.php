@@ -21,7 +21,7 @@ final class SnapshotEngine {
         add_action('admin_post_ncg_snapshot_settings', [self::class, 'save_settings']);
         add_action(self::WARM, [self::class, 'warm']);
         if (defined('WP_CLI') && WP_CLI) \WP_CLI::add_command('ncg snapshots', SnapshotCLI::class);
-        if (!self::enabled()) return;
+        if (!defined('NCG_SNAPSHOT_DIR')) return;
         add_action('clean_post_cache', [self::class, 'changed'], 10, 2);
         add_action('before_delete_post', [self::class, 'changed'], 10, 2);
         add_action('wp_after_insert_post', [self::class, 'saved'], 30, 2);
@@ -42,6 +42,7 @@ final class SnapshotEngine {
     }
 
     public static function changed(int $id, $post = null): void {
+        if (!self::enabled()) return;
         if (!$post instanceof \WP_Post) $post = get_post($id);
         if (!$post instanceof \WP_Post || $post->post_type !== 'post') return;
         $store = self::storage();
@@ -68,7 +69,7 @@ final class SnapshotEngine {
     }
 
     public static function saved(int $id, \WP_Post $post): void {
-        if ($post->post_type !== 'post') return;
+        if (!self::enabled() || $post->post_type !== 'post') return;
         self::invalidate();
         $store = self::storage();
         if (!$store) return;
@@ -149,10 +150,19 @@ final class SnapshotEngine {
     public static function save_settings(): void {
         if (!current_user_can('manage_options')) wp_die('Forbidden',403);
         check_admin_referer('ncg_snapshot_settings');
+        $operation = isset($_POST['operation']) && is_string($_POST['operation']) ? $_POST['operation'] : '';
+        if ($operation === 'purge' || $operation === 'warm') {
+            if ($operation === 'purge') self::purge();
+            else self::warm();
+            wp_safe_redirect(Dashboard::url('cache'));
+            exit;
+        }
         $enable = !empty($_POST['enabled']) && SnapshotStorage::configured() !== null;
         if (!$enable) {
             update_option(self::ENABLED,0,false);
             wp_clear_scheduled_hook(self::WARM);
+            $store = SnapshotStorage::configured();
+            if ($store) $store->clear();
         } else {
             update_option(self::ENABLED,1,false);
             self::invalidate();

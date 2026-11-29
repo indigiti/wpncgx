@@ -35,7 +35,7 @@ final class VisualHistory {
      * Called only from an authorized admin request, never from public bootstrap.
      */
     public static function migrate(): void {
-        if (get_option('ncg_visual_scope_version',0)===2) return;
+        if ((int)get_option('ncg_visual_scope_version',0)===2) return;
         $token=wp_generate_uuid4();
         if (!add_option(self::LOCK,$token,'',false)) return;
         try {

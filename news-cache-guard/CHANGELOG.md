@@ -1,3 +1,9 @@
+# v1.3.0-rc1 — Private content acceleration preview (testing)
+
+- Opt-in bounded JSON read models, lifecycle invalidation, private storage, diagnostics, warming and CLI.
+- Existing full-page cache ownership unchanged. No direct HTTP delivery or verified production acceleration.
+- Standalone and WordPress integration tests; see CONTENT-ACCELERATION.md for the milestone ledger and acceptance gates.
+
 # v1.2.0-rc10 — Worker Guard dashboard (testing)
 
 - Add read-only Worker Guard readiness and setup to the main dashboard.

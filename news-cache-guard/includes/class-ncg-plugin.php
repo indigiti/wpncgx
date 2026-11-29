@@ -33,6 +33,7 @@ final class Plugin {
         SnapshotEngine::boot();
         PublicDelivery::boot();
         SnapshotCacheAdapter::boot();
+        VisualMetrics::boot();
         if (is_admin()) {
             $this->admin = new Admin();
             $this->admin->boot();
@@ -52,6 +53,7 @@ final class Plugin {
     public static function deactivate(): void {
         Editorial::deactivate();
         SnapshotEngine::deactivate();
+        VisualMetrics::stop();
         // Preserve settings and cache-key rules on deactivation to avoid surprise cache fragmentation.
         // Use the admin Query Collapse toggle + Sync button before deactivation if you want the marker removed.
     }

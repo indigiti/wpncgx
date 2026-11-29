@@ -9,6 +9,7 @@ final class VisualMetrics {
     public const ENABLED='ncg_visual_metrics_enabled';
     public const HISTORY='ncg_visual_metrics_history';
     public const LOCK='ncg_visual_metrics_lock';
+    public const HOST='ncg_visual_host_sample';
     public const LIMIT=672;
     public const INTERVAL=900;
     public const KEYS=[
@@ -32,7 +33,7 @@ final class VisualMetrics {
         add_action('admin_post_ncg_visual_export',[self::class,'export']);
     }
     public static function enabled(): bool {return (bool)get_option(self::ENABLED,false);}
-    public static function stop(): void {wp_clear_scheduled_hook(self::EVENT);}
+    public static function stop(): void {wp_clear_scheduled_hook(self::EVENT); update_option(self::ENABLED,0,false);}
     public static function settings(): void {
         if (!current_user_can('manage_options')) wp_die('Forbidden',403);
         check_admin_referer('ncg_visual_settings');
@@ -104,7 +105,9 @@ final class VisualMetrics {
             $v[$k]=Counter::stat_sample($name);
         $v['object_cache']=Counter::available()?1:0;
         $v['lite_speed']=LiteSpeed::detected()?1:0;
-        $v['breeze']=in_array('breeze/breeze.php',(array)get_option('active_plugins',[]),true)?1:0;
+        $breeze=in_array('breeze/breeze.php',(array)get_option('active_plugins',[]),true);
+        if (is_multisite()) $breeze=$breeze||array_key_exists('breeze/breeze.php',(array)get_site_option('active_sitewide_plugins',[]));
+        $v['breeze']=$breeze?1:0;
         $v['worker_enabled']=Modules::on('worker')?1:0;
         $v['snapshot_enabled']=SnapshotEngine::enabled()?1:0;
         if ($d) {
@@ -143,7 +146,11 @@ final class VisualMetrics {
         $v=array_replace($v,self::host(),self::redis());
         // Trusted local integration point: host-scoped numeric telemetry only.
         // No arbitrary URLs or API credentials are stored by the dashboard.
-        $external=apply_filters('ncg_visual_host_metrics',[]);
+        $import=get_option(self::HOST,[]);
+        $external=is_array($import)&&isset($import['time'],$import['values'])&&
+            $import['time']>=time()-2*self::INTERVAL&&$import['time']<=time()&&is_array($import['values'])
+            ? $import['values']: [];
+        $external=apply_filters('ncg_visual_host_metrics',$external);
         if (is_array($external)) foreach (['cpu_percent','ram_percent','disk_percent','cache_hit_percent',
             'edge_hit_percent','origin_latency_ms','bandwidth_bytes','redis_mib','redis_max_mib','redis_ops',
             'redis_evicted','redis_hits','redis_misses'] as $key)
@@ -162,7 +169,21 @@ final class VisualMetrics {
             $v['ram_percent']=100*(1-(int)$a[1]/(int)$t[1]);
         $total=@disk_total_space(ABSPATH);$free=@disk_free_space(ABSPATH);
         if ($total>0&&$free!==false) $v['disk_percent']=100*(1-$free/$total);
-        // Do not turn load average into a fictitious CPU utilization percentage.
+        // CPU usage from differences in /proc/stat ticks, not load average.
+        $stat=@file_get_contents('/proc/stat',false,null,0,4096);
+        if (is_string($stat)&&preg_match('/^cpu\s+([0-9 \t]+)/m',$stat,$m)) {
+            $ticks=array_map('intval',preg_split('/\s+/',trim($m[1])));
+            if (count($ticks)>=8) {
+                $total=array_sum(array_slice($ticks,0,8));$idle=$ticks[3]+$ticks[4];
+                $prev=get_option('ncg_visual_cpu_ticks',[]);
+                if (isset($prev['total'],$prev['idle'],$prev['time'])&&$total>$prev['total']&&
+                    $idle>=$prev['idle']&&time()-$prev['time']<=2*self::INTERVAL) {
+                    $dt=$total-$prev['total'];$di=$idle-$prev['idle'];
+                    if ($di<=$dt) $v['cpu_percent']=100*(1-$di/$dt);
+                }
+                update_option('ncg_visual_cpu_ticks',['total'=>$total,'idle'=>$idle,'time'=>time()],false);
+            }
+        }
         return $v;
     }
     private static function redis(): array {
@@ -184,7 +205,33 @@ final class VisualMetrics {
         finally {if ($r) {try {$r->close();} catch (\Throwable $e) {}}}
         return $v;
     }
+    public const EXTERNAL_KEYS=['cpu_percent','ram_percent','disk_percent','cache_hit_percent',
+        'edge_hit_percent','origin_latency_ms','bandwidth_bytes','redis_mib','redis_max_mib',
+        'redis_ops','redis_evicted','redis_hits','redis_misses'];
+    public static function import(array $raw): array {
+        return array_intersect_key(self::normalize($raw),array_flip(self::EXTERNAL_KEYS));
+    }
     public static function routes(): void {
+        register_rest_route('ncg/v1','/visual-host-metrics',[
+            'methods'=>'POST',
+            'permission_callback'=>static function(): bool {
+                return defined('NCG_METRICS_HOST_INGEST')&&NCG_METRICS_HOST_INGEST===true&&
+                    self::enabled()&&current_user_can('manage_options');
+            },
+            'callback'=>static function(\WP_REST_Request $req) {
+                if (strlen($req->get_body())>4096) return new \WP_Error('ncg_metrics_size','Payload too large',['status'=>413]);
+                $raw=$req->get_json_params();
+                if (!is_array($raw)) return new \WP_Error('ncg_metrics_body','Numeric JSON object required',['status'=>400]);
+                $now=time();$old=get_option(self::HOST,[]);
+                if (is_array($old)&&isset($old['time'])&&$now-$old['time']<60)
+                    return new \WP_Error('ncg_metrics_rate','Wait at least 60 seconds',['status'=>429]);
+                $values=array_filter(self::import($raw),static function($v):bool {return $v!==null;});
+                if (!$values) return new \WP_Error('ncg_metrics_empty','No valid allowlisted measurements',['status'=>400]);
+                update_option(self::HOST,['time'=>$now,'values'=>$values],false);
+                $r=new \WP_REST_Response(['accepted'=>array_keys($values),'time'=>$now],202);
+                $r->header('Cache-Control','private, no-store');return $r;
+            }
+        ]);
         register_rest_route('ncg/v1','/visual-metrics',[
             'methods'=>'GET','permission_callback'=>static function(): bool {return current_user_can('manage_options');},
             'callback'=>static function() {

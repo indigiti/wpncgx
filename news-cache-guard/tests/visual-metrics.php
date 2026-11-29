@@ -4,13 +4,15 @@ define('ABSPATH',__DIR__.'/');
 require __DIR__.'/../includes/class-ncg-visual-metrics.php';
 use NCG\VisualMetrics as M;
 function vm_assert(bool $ok,string $message): void {if(!$ok)throw new RuntimeException($message);echo "PASS: $message\n";}
-$v=M::normalize(['cpu_percent'=>100.1,'ram_percent'=>0,'redis_ops'=>'123','db_probe_ms'=>2.1234,
-    'secret'=>'no','disk_percent'=>INF,'redis_mib'=>-1]);
-vm_assert($v['cpu_percent']===null&&$v['disk_percent']===null&&$v['redis_mib']===null,'invalid samples rejected');
-vm_assert($v['ram_percent']===0.0&&$v['db_probe_ms']===2.123,'real zero and precision preserved');
-vm_assert(!isset($v['secret'])&&$v['redis_ops']===null,'unknown keys and strings dropped');
-$i=M::import(['cpu_percent'=>42,'origin_requests'=>999,'secret'=>'bad']);
-vm_assert($i['cpu_percent']===42.0&&!array_key_exists('origin_requests',$i),'host cannot overwrite site counters');
+$v=M::normalize(['origin_requests'=>0,'blocked_429'=>-1,'snapshot_bytes'=>2.1234,
+    'secret'=>'no','snapshot_slots'=>INF,'bot_enabled'=>2,'cpu_percent'=>42,'redis_ops'=>123,
+    'db_probe_ms'=>5,'blocked_403'=>'123']);
+vm_assert($v['blocked_429']===null&&$v['snapshot_slots']===null&&$v['bot_enabled']===null,'invalid plugin samples rejected');
+vm_assert($v['origin_requests']===0.0&&$v['snapshot_bytes']===2.123,'real zero and precision preserved');
+vm_assert(!array_key_exists('secret',$v)&&!array_key_exists('cpu_percent',$v)&&
+    !array_key_exists('redis_ops',$v)&&!array_key_exists('db_probe_ms',$v)&&$v['blocked_403']===null,'host fields removed and strings rejected');
+vm_assert(\NCG\VisualSource::isolated(static function(): array {throw new RuntimeException('source failure');})===[],'failed source isolated');
+vm_assert(\NCG\VisualSource::isolated(static function(): array {return ['origin_requests'=>5];})===['origin_requests'=>5],'healthy adapter unaffected');
 $h=[];$t=1704067200;
 for($i=0;$i<700;$i++)$h=M::append($h,['time'=>$t+$i*900,'values'=>[]]);
 vm_assert(count($h)===672,'bounded history');
@@ -27,3 +29,12 @@ $css=file_get_contents(__DIR__.'/../assets/visual-intelligence.css');
 vm_assert(strpos($js,'document.hidden')!==false&&strpos($js,'60000')!==false,'visibility and refresh budget');
 vm_assert(strpos($js,'innerHTML')===false&&strpos($js,'textContent')!==false,'safe DOM text rendering');
 vm_assert(strpos($css,'prefers-color-scheme')!==false&&strpos($css,'max-width:782px')!==false,'responsive theme rules');
+vm_assert(strpos($js,'CPU utilization')===false&&strpos($js,'Redis throughput')===false&&strpos($js,'Database probe latency')===false,'server widgets excluded');
+$source=file_get_contents(__DIR__.'/../includes/class-ncg-visual-source.php');
+$access=file_get_contents(__DIR__.'/../includes/class-ncg-visual-access.php');
+vm_assert(strpos($source,'/proc/')===false&&strpos($source,'SELECT 1')===false&&strpos($source,'new \\Redis')===false,'no host or global database collection');
+vm_assert(strpos($access,'visual-host-metrics')===false,'removed host ingestion route');
+foreach (['guard','purger','worker-guard','editorial','post-history','snapshot-engine','public-delivery'] as $module) {
+    $code=file_get_contents(__DIR__.'/../includes/class-ncg-'.$module.'.php');
+    vm_assert(strpos($code,'VisualMetrics::')===false&&strpos($code,'VisualHistory::')===false,'operational module independent of dashboard: '.$module);
+}

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Newsroom Guard
  * Description: Newsroom publishing security, editorial approvals, audit intelligence, LiteSpeed caching and origin protection for WordPress.
- * Version: 1.4.0-rc1
+ * Version: 1.4.0-rc2
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: DCN
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('NCG_VERSION', '1.4.0-rc1');
+define('NCG_VERSION', '1.4.0-rc2');
 define('NCG_FILE', __FILE__);
 define('NCG_DIR', plugin_dir_path(__FILE__));
 define('NCG_URL', plugin_dir_url(__FILE__));
@@ -51,7 +51,6 @@ require_once NCG_DIR . 'includes/class-ncg-editorial-hardening.php';
 require_once NCG_DIR . 'includes/class-ncg-editorial-workflow.php';
 require_once NCG_DIR . 'includes/class-ncg-editorial-admin.php';
 require_once NCG_DIR . 'includes/class-ncg-dashboard.php';
-require_once NCG_DIR . 'includes/class-ncg-visual-metrics.php';
 
 register_activation_hook(__FILE__, ['NCG\\Plugin', 'activate']);
 register_deactivation_hook(__FILE__, ['NCG\\Plugin', 'deactivate']);

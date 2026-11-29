@@ -64,6 +64,8 @@ jobs:
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-dashboard.php'
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-storage.php'
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-engine.php'
+          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/delivery/news.json.php'
+          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-public-bundle.php'
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-counter.php'
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-worker-diagnostics.php'
           unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-cache-environment.php'

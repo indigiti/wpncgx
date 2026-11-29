@@ -1,3 +1,10 @@
+# v1.4.0-rc2 — Plugin-only intelligence (testing)
+
+- Remove server-wide metrics, global DB and Redis diagnostics and host ingestion from the dashboard and collector.
+- Separate metric source, schema, storage, access and presentation, with optional monitoring boot after operational modules.
+- Keep historical plugin counters, snapshots, cache integration indicators, module status, themes and exports.
+- Migrate existing history to the reduced allowlist; preserve core settings and prior publishing audit.
+
 # v1.4.0-rc1 — Visual Intelligence Dashboard (testing)
 
 - Responsive admin-only local SVG charts, dark/light/system themes, configurable widgets, service transitions and comparisons.

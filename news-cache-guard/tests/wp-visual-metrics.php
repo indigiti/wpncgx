@@ -11,9 +11,11 @@ try {
     vm_wp_assert(M::history()===[],'disabled collector performs no sampling');
     update_option(M::ENABLED,1,false);
     wp_set_current_user($admin);
+    $modules=get_option(\NCG\Modules::OPTION,[]);
+    $editorial=get_option(\NCG\Editorial::OPTION,[]);
     M::collect();
     $h=M::history();
-    vm_wp_assert(count($h)===1&&is_numeric($h[0]['values']['db_probe_ms']),'real scheduled database probe');
+    vm_wp_assert(count($h)===1&&is_numeric($h[0]['values']['bot_enabled']),'real scheduled plugin state sample');
     M::collect();
     vm_wp_assert(count(M::history())===1,'same bucket not sampled again');
     $server=rest_get_server();
@@ -27,18 +29,20 @@ try {
     vm_wp_assert(strpos($response->get_headers()['Cache-Control'],'no-store')!==false,'private response no-store');
     vm_wp_assert(M::history()===$h,'REST read does not append or modify history');
     $post=new WP_REST_Request('POST','/ncg/v1/visual-host-metrics');
-    $post->set_header('content-type','application/json');
-    $post->set_body('{"cpu_percent":42,"origin_requests":999}');
-    vm_wp_assert(in_array($server->dispatch($post)->get_status(),[401,403],true),'host ingest disabled by default');
-    define('NCG_METRICS_HOST_INGEST',true);
-    wp_set_current_user(0);
-    vm_wp_assert(in_array($server->dispatch($post)->get_status(),[401,403],true),'anonymous host ingest rejected');
-    wp_set_current_user($admin);
-    $import=$server->dispatch($post);
-    vm_wp_assert($import->get_status()===202&&$import->get_data()['accepted']===['cpu_percent'],'admin import allowlist enforced');
-    vm_wp_assert($server->dispatch($post)->get_status()===429,'host ingest throttle');
+    vm_wp_assert($server->dispatch($post)->get_status()===404,'host ingestion route removed');
+    vm_wp_assert(get_option(\NCG\Modules::OPTION,[])===$modules&&get_option(\NCG\Editorial::OPTION,[])===$editorial,'dashboard never modifies operational switches');
+    $legacy=$h;
+    $legacy[0]['values']['cpu_percent']=42;
+    $legacy[0]['values']['db_probe_ms']=5;
+    update_option(M::HISTORY,$legacy,false);
+    update_option('ncg_visual_host_sample',['values'=>['cpu_percent'=>42]],false);
+    update_option('ncg_visual_cpu_ticks',['total'=>42],false);
+    delete_option('ncg_visual_scope_version');
+    \NCG\VisualHistory::migrate();
+    vm_wp_assert(get_option(M::HISTORY)===$h,'migration removes old host fields and preserves plugin history');
+    vm_wp_assert(get_option('ncg_visual_host_sample',null)===null&&get_option('ncg_visual_cpu_ticks',null)===null,'legacy host data removed');
 } finally {
     M::stop();
-    foreach([M::ENABLED,M::HISTORY,M::LOCK,M::HOST,'ncg_visual_cpu_ticks'] as $option)delete_option($option);
+    foreach([M::ENABLED,M::HISTORY,M::LOCK,'ncg_visual_host_sample','ncg_visual_cpu_ticks','ncg_visual_scope_version'] as $option)delete_option($option);
 }
 WP_CLI::success('Visual intelligence integration passed');

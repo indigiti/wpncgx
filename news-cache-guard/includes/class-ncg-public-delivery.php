@@ -19,7 +19,7 @@ final class PublicDelivery {
         if (!defined('NCG_PUBLIC_SNAPSHOTS') || NCG_PUBLIC_SNAPSHOTS !== true) return;
         add_filter('cron_schedules', [self::class,'interval']);
         add_action(self::REFRESH,[self::class,'refresh']);
-        add_filter('wp_insert_post_data',[self::class,'before_insert'],1,1);
+        add_filter('wp_insert_post_data',[self::class,'before_insert'],1,2);
         add_action('before_delete_post',[self::class,'before_delete'],1,2);
         add_action('publish_future_post',[self::class,'before_id'],1,1);
         // Revoke on post changes that bypass wp_insert_post_data, and on term/meta updates.
@@ -42,8 +42,8 @@ final class PublicDelivery {
             wp_schedule_event(time()+5,'ncg_public_minute',self::REFRESH);
     }
 
-    public static function before_insert(array $data): array {
-        if (($data['post_type']??'')==='post') self::revoke_for_request();
+    public static function before_insert(array $data,array $postarr): array {
+        if (($data['post_type']??'')==='post' || (!empty($postarr['ID']) && get_post_type((int)$postarr['ID'])==='post')) self::revoke_for_request();
         return $data;
     }
     public static function before_delete(int $id,$post): void {

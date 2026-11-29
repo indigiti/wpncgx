@@ -30,6 +30,8 @@ final class SnapshotStorage {
         return new self($dir);
     }
 
+    public function directory(): string { return $this->dir; }
+
     private function path(string $key): string {
         return $this->dir . '/' . substr(hash('sha256', $key), 0, 2) . '.json';
     }

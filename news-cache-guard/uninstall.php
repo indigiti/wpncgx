@@ -33,3 +33,4 @@ delete_option('ncg_visual_metrics_enabled');
 delete_option('ncg_visual_metrics_history');
 delete_option('ncg_visual_metrics_lock');
 delete_option('ncg_visual_host_sample');
+delete_option('ncg_visual_cpu_ticks');

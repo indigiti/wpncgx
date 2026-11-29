@@ -176,6 +176,7 @@ final class SnapshotEngine {
     public static function deactivate(): void {
         if (!PublicDelivery::disable()) wp_die('Cannot revoke public snapshots. Disable the HTTP route first.',503);
         wp_clear_scheduled_hook(self::WARM);
+        SnapshotCacheAdapter::disable();
         update_option(self::ENABLED,0,false);
     }
 }

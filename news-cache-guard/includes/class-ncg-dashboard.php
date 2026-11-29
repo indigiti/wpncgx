@@ -381,6 +381,17 @@ final class Dashboard {
         }
         echo '</div><p class="nrg-footnote">Snapshot is collected only while an administrator opens this panel. It excludes cached public requests and cannot establish total server CPU usage, Redis ops or cache-hit ratio.</p>';
         self::card_close();
+        self::card_open('Content Acceleration Engine', 'Opt-in private JSON read models; not a full-page cache.');
+        $snapshotReady = defined('NCG_SNAPSHOT_DIR') && SnapshotStorage::configured() !== null;
+        echo '<p><strong>' . esc_html($snapshotReady ? 'Private storage configured' : 'Private storage unavailable; see CONTENT-ACCELERATION.md') . '</strong></p>';
+        $metrics = SnapshotEngine::diagnostics();
+        if ($metrics) echo '<p>' . esc_html((string)$metrics['records']) . ' occupied slots / ' . esc_html((string)$metrics['max_records']) . ' · ' . esc_html(size_format($metrics['bytes'])) . ' stored</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ncg_snapshot_settings">';
+        wp_nonce_field('ncg_snapshot_settings');
+        self::checkbox('enabled', 'Enable private snapshots', SnapshotEngine::enabled(), 'Explicit theme/CLI integration required. Live visibility is checked on reads.');
+        submit_button('Save snapshot settings');
+        echo '</form><p>Does not bypass WordPress bootstrap, expose raw content over HTTP, or prove faster page loads.</p>';
+        self::card_close();
         self::card_open('Breeze / Cloudways', 'Breeze manages its own page-cache exclusions and invalidation.');
         echo '<p>Configure exclusions and Auto Purge Varnish in Breeze. Newsroom Guard does not add a duplicate Breeze, Varnish or Cloudflare purge.</p>';
         echo '<p>On staging, confirm a corrected article and its homepage and category listings refresh. Test search, previews and authenticated pages separately, and verify public article HITs with response headers and origin logs.</p>';

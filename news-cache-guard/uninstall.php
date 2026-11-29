@@ -28,3 +28,8 @@ wp_unschedule_hook('ncg_snapshot_edge_purge');
 delete_option('ncg_snapshot_edge_status');
 delete_option('ncg_snapshot_enabled');
 delete_option('ncg_snapshot_revision');
+wp_clear_scheduled_hook('ncg_visual_metrics_sample');
+delete_option('ncg_visual_metrics_enabled');
+delete_option('ncg_visual_metrics_history');
+delete_option('ncg_visual_metrics_lock');
+delete_option('ncg_visual_host_sample');

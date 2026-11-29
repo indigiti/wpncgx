@@ -4,3 +4,7 @@ require_once __DIR__ . '/includes/class-ncg-settings.php';
 require_once __DIR__ . '/includes/class-ncg-htaccess.php';
 if (class_exists('NCG\\Htaccess')) { NCG\Htaccess::remove(); }
 delete_option('ncg_settings');
+// Private storage is operator-owned, never recursively delete an external path.
+wp_clear_scheduled_hook('ncg_snapshot_warm');
+delete_option('ncg_snapshot_enabled');
+delete_option('ncg_snapshot_revision');

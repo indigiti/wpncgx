@@ -306,11 +306,11 @@ jobs:
             $guard=false; $purger=false;
             foreach ($GLOBALS["wp_filter"]["template_redirect"]->callbacks[0] ?? [] as $entry) {
               $fn=$entry["function"];
-              if (is_array($fn) && $fn[0] instanceof \\NCG\\Guard) $guard=true;
+              if (is_array($fn) && $fn[0] instanceof \NCG\Guard) $guard=true;
             }
             foreach ($GLOBALS["wp_filter"]["wp_after_insert_post"]->callbacks[20] ?? [] as $entry) {
               $fn=$entry["function"];
-              if (is_array($fn) && $fn[0] instanceof \\NCG\\Purger) $purger=true;
+              if (is_array($fn) && $fn[0] instanceof \NCG\Purger) $purger=true;
             }
             if (!$guard || !$purger || !class_exists("\\NCG\\Editorial")) WP_CLI::error("Core registration was lost");
             WP_CLI::success("Visual bootstrap failure leaves core hooks registered");

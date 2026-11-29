@@ -36,6 +36,7 @@
   const defs=[
     {id:'traffic',title:'Origin traffic',unit:'requests',key:'origin_requests',kind:'daily',icon:'activity',note:'Guard-observed requests only · UTC counter deltas'},
     {id:'security',title:'Rate-limit decisions',unit:'events',key:'blocked_429',kind:'daily',icon:'shield',note:'Recorded HTTP 429 decisions · not all traffic'},
+    {id:'scanner',title:'Scanner rejections',unit:'events',key:'scanner_rejected',kind:'daily',icon:'shield',note:'Guard-recorded scanner rejection events'},
     {id:'denied',title:'Forbidden decisions',unit:'events',key:'blocked_403',kind:'daily',icon:'shield',note:'Recorded HTTP 403 decisions'},
     {id:'dryrun',title:'Dry-run decisions',unit:'events',key:'would_block',kind:'daily',icon:'shield',note:'Would block · not actual blocked traffic'},
     {id:'latency',title:'Origin response time',unit:'ms',key:'origin_latency_ms',icon:'activity',note:'Optional host telemetry · not PHP admin elapsed time'},
@@ -45,6 +46,7 @@
     {id:'connections',title:'Database connections',unit:'connections',key:'db_threads',icon:'database',note:'Optional database-wide threads connected'},
     {id:'redis',title:'Redis throughput',unit:'ops/s',key:'redis_ops',icon:'database',note:'Optional instance-wide INFO stats'},
     {id:'redismem',title:'Redis memory',unit:'MiB',key:'redis_mib',icon:'database',note:'Optional instance-wide used memory'},
+    {id:'rediscap',title:'Redis memory limit',unit:'MiB',key:'redis_max_mib',icon:'database',note:'Zero means no configured maxmemory limit'},
     {id:'evictions',title:'Redis evictions',unit:'keys',key:'redis_evicted',kind:'counter',icon:'database',note:'Optional instance-wide counter changes'},
     {id:'redishit',title:'Redis keyspace hit ratio',unit:'%',key:'redis_ratio',icon:'database',note:'Interval hits / (hits + misses) · all instance clients'},
     {id:'cache',title:'HTML cache HIT ratio',unit:'%',key:'cache_hit_percent',icon:'layers',note:'External measured provider telemetry only'},
@@ -57,10 +59,18 @@
     {id:'phpqueries',title:'Collector SQL count',unit:'queries',key:'sample_sql_count',icon:'database',note:'Queries so far in the scheduled collector request'},
     {id:'slots',title:'Snapshot storage',unit:'slots',key:'snapshot_slots',max:256,icon:'layers',note:'Occupied private JSON slots · not archive size'},
     {id:'articles',title:'Approved public articles',unit:'articles',key:'public_articles',max:50,icon:'zap',note:'Current valid public bundle only'},
+    {id:'snapshotbytes',title:'Private snapshot storage',unit:'MiB',key:'snapshot_bytes',scale:1048576,icon:'layers',note:'Bytes occupied by private JSON records'},
     {id:'lease',title:'Public lease remaining',unit:'s',key:'public_lease_seconds',max:120,icon:'zap',note:'Current readable lease; unavailable when revoked/expired'},
     {id:'worker',title:'Collector schedule delay',unit:'s',key:'cron_delay_seconds',icon:'activity',note:'Delay of next scheduled sampling event'}
   ];
-  let hidden = get('hidden',[]);
+  const groups=[
+    ['Traffic & security',['traffic','latency','security','denied','scanner','dryrun','bandwidth']],
+    ['Infrastructure',['cpu','ram','disk','php','phpqueries','sql','sqlrate','slow','connections']],
+    ['Cache & Redis',['cache','edge','redis','redismem','rediscap','evictions','redishit']],
+    ['Content acceleration & workers',['slots','snapshotbytes','articles','lease','worker']]
+  ];
+  const defaultHidden=['denied','scanner','dryrun','bandwidth','phpqueries','sqlrate','slow','connections','rediscap','evictions','redishit','snapshotbytes'];
+  let hidden = get('hidden',defaultHidden);
   if (!Array.isArray(hidden)) hidden=[];
   hidden=hidden.filter(k=>defs.some(d=>d.id===k));
   const options=$('ncgv-widget-options');
@@ -86,7 +96,7 @@
         const h=i?delta(rows[i-1],r,'redis_hits',false):null,m=i?delta(rows[i-1],r,'redis_misses',false):null;
         v=h!==null&&m!==null&&h+m>0?100*h/(h+m):null;
       } else if(d.kind) v=i?delta(rows[i-1],r,d.key,d.kind==='daily'):null;
-      return {t:r.time,v:valid(v)?v:null};
+      return {t:r.time,v:valid(v)?v/(d.scale||1):null};
     });
   }
   function chart(points,d,start,end) {
@@ -104,10 +114,13 @@
     for(const p of points){
       if(p.v===null){previous=null;continue;}
       path+=(previous&&p.t-previous.t<=1800?' L':' M')+x(p.t).toFixed(1)+' '+y(p.v).toFixed(1);
-      const dot=svg('circle',{cx:x(p.t),cy:y(p.v),r:2,class:'ncgv-point'});
-      const title=svg('title');title.textContent=new Date(p.t*1000).toLocaleString()+': '+fmt(p.v,d.unit);dot.append(title);node.append(dot);previous=p;
+      if(values.length<=100||p===values[values.length-1]){
+        const dot=svg('circle',{cx:x(p.t),cy:y(p.v),r:2,class:'ncgv-point'});
+        const title=svg('title');title.textContent=new Date(p.t*1000).toLocaleString()+': '+fmt(p.v,d.unit);dot.append(title);node.append(dot);
+      }
+      previous=p;
     }
-    if(path)node.insertBefore(svg('path',{d:path,fill:'none',class:'ncgv-line'}),node.lastChild);
+    if(path)node.append(svg('path',{d:path,fill:'none',class:'ncgv-line'}));
     for(const [t,xx,anchor] of [[start,left,'start'],[end,right,'end']]){
       const text=svg('text',{x:xx,y:100,'text-anchor':anchor,class:'ncgv-axis'});text.textContent=new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});node.append(text);
     }
@@ -120,16 +133,25 @@
     const grid=$('ncgv-grid');grid.replaceChildren();
     $('ncgv-status').textContent=!data.enabled?'History collection off':data.stale?'Samples stale or not yet collected':'History collection active';
     $('ncgv-status').dataset.state=data.enabled&&!data.stale?'ok':'warn';
-    for(const d of defs){
-      if(hidden.includes(d.id))continue;
+    const latest=history[history.length-1];
+    $('ncgv-status').title=latest?'Last recorded sample: '+new Date(latest.time*1000).toLocaleString():'No historical sample';
+    for(const [group,ids] of groups){
+      const selected=ids.map(id=>defs.find(d=>d.id===id)).filter(d=>d&&!hidden.includes(d.id));
+      if(!selected.length)continue;
+      const section=el('section','ncgv-group');
+      section.append(el('h3','ncgv-group-title',group));
+      const cards=el('div','ncgv-card-grid');section.append(cards);grid.append(section);
+      for(const d of selected){
       const card=el('article','ncgv-card');
       const header=el('div','ncgv-card-head');header.append(icon(d.icon),el('h3','',d.title));card.append(header);
       const points=series(d,rows),observed=points.filter(p=>p.v!==null);
       const current=data.current[d.key];
-      const live=['slots','articles','lease','worker'].includes(d.id);
-      const last=points[points.length-1], value=live?current:(last?.v??null);
+      const live=['slots','snapshotbytes','articles','lease','worker'].includes(d.id);
+      const last=points[points.length-1];
+      const value=live||d.kind==='daily'?(valid(current)?current/(d.scale||1):null):(last?.v??null);
       card.append(el('strong','ncgv-value',fmt(value,d.unit)));
-      card.append(el('small','ncgv-note',d.note));
+      card.append(el('small','ncgv-note',d.kind==='daily'?'Current UTC-day count · chart shows interval deltas':d.note));
+      if(d.kind==='daily')card.append(el('small','ncgv-note',d.note));
       if(d.max&&valid(value)){
         const meter=el('div','ncgv-meter');meter.setAttribute('role','progressbar');meter.setAttribute('aria-label',d.title);meter.setAttribute('aria-valuemin','0');meter.setAttribute('aria-valuemax',String(d.max));meter.setAttribute('aria-valuenow',String(value));
         const fill=el('span');fill.style.width=Math.min(100,100*value/d.max)+'%';meter.append(fill);card.append(meter);
@@ -143,7 +165,8 @@
       if(d.unit==='%'&&valid(value)&&['cpu','ram','disk'].includes(d.id)&&value>=85)
         card.append(el('small','ncgv-warning','Warning: sampled utilization ≥ 85%'));
       if(d.id==='worker'&&valid(value)&&value>1800)card.append(el('small','ncgv-warning','Sampling schedule overdue'));
-      grid.append(card);
+      cards.append(card);
+      }
     }
     const timeline=$('ncgv-timeline');timeline.replaceChildren(el('h3','','Service signals & recent changes'));
     const c=data.current;

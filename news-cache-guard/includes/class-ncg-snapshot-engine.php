@@ -8,6 +8,8 @@ final class SnapshotEngine {
     public const ENABLED = 'ncg_snapshot_enabled';
     public const REVISION = 'ncg_snapshot_revision';
     public const WARM = 'ncg_snapshot_warm';
+    public const RECONCILE = 'ncg_snapshot_reconcile';
+    public const APPLIED = 'ncg_snapshot_applied';
     public const LIST_TTL = 30;
     private static bool $booted = false;
 
@@ -20,6 +22,11 @@ final class SnapshotEngine {
         self::$booted = true;
         add_action('admin_post_ncg_snapshot_settings', [self::class, 'save_settings']);
         add_action(self::WARM, [self::class, 'warm']);
+        add_action(self::RECONCILE, [self::class, 'reconcile']);
+        add_filter('cron_schedules', static function(array $s): array {
+            $s['ncg_snapshot_minute']=['interval'=>60,'display'=>'NCG snapshot retry'];
+            return $s;
+        });
         if (defined('WP_CLI') && WP_CLI) \WP_CLI::add_command('ncg snapshots', SnapshotCLI::class);
         if (!defined('NCG_SNAPSHOT_DIR')) return;
         add_action('clean_post_cache', [self::class, 'changed'], 10, 2);
@@ -39,6 +46,8 @@ final class SnapshotEngine {
         if (!self::enabled()) return;
         update_option(self::REVISION, wp_generate_uuid4(), false);
         if (!wp_next_scheduled(self::WARM)) wp_schedule_single_event(time()+10, self::WARM);
+        if (!wp_next_scheduled(self::RECONCILE))
+            wp_schedule_event(time()+60,'ncg_snapshot_minute',self::RECONCILE);
     }
 
     public static function changed(int $id, $post = null): void {
@@ -129,16 +138,40 @@ final class SnapshotEngine {
         return array_values(array_unique($ids));
     }
 
+    /** Persistent generation ledger: retries a missed/failed coalesced job. */
+    public static function reconcile(): void {
+        if (!self::enabled()) return;
+        if (get_option(self::APPLIED,'') !== get_option(self::REVISION,'')) self::warm();
+    }
+
     /** Single coalesced bounded job. Never loops through the full archive. */
     public static function warm(): void {
-        if (!self::storage()) return;
-        if (!get_option(self::REVISION,'')) update_option(self::REVISION,wp_generate_uuid4(),false);
-        foreach (self::latest(20) as $id) self::article($id);
+        $store=self::storage();
+        if (!$store) return;
+        $path=$store->directory().'/warm.lock';
+        if (is_link($path)) return;
+        $fp=@fopen($path,'c');
+        if (!$fp) return;
+        try {
+            if (!flock($fp,LOCK_EX|LOCK_NB)) return;
+            if (!get_option(self::REVISION,'')) update_option(self::REVISION,wp_generate_uuid4(),false);
+            $revision=(string)get_option(self::REVISION,'');
+            $ids=self::latest(20);
+            foreach ($ids as $id) {
+                $data=self::article($id);
+                if (!$data || $store->read('article:'.$id,self::revision($data),86400)!==$data) return;
+            }
+            update_option(self::APPLIED,$revision,false);
+        } finally { fclose($fp); }
     }
 
     public static function diagnostics(): array {
         $store = self::storage();
-        return $store ? $store->diagnostics() : [];
+        return $store ? array_merge($store->diagnostics(),[
+            'pending'=>get_option(self::APPLIED,'')!==get_option(self::REVISION,''),
+            'public_configured'=>PublicDelivery::configured()!==null,
+            'edge_configured'=>SnapshotCacheAdapter::configured(),
+        ]) : [];
     }
 
     public static function purge(): bool {
@@ -162,6 +195,8 @@ final class SnapshotEngine {
         if (!$enable) {
             update_option(self::ENABLED,0,false);
             wp_clear_scheduled_hook(self::WARM);
+        wp_clear_scheduled_hook(self::RECONCILE);
+            SnapshotCacheAdapter::disable();
             $store = SnapshotStorage::configured();
             if ($store) $store->clear();
         } else {
@@ -176,6 +211,7 @@ final class SnapshotEngine {
     public static function deactivate(): void {
         if (!PublicDelivery::disable()) wp_die('Cannot revoke public snapshots. Disable the HTTP route first.',503);
         wp_clear_scheduled_hook(self::WARM);
+        wp_clear_scheduled_hook(self::RECONCILE);
         SnapshotCacheAdapter::disable();
         update_option(self::ENABLED,0,false);
     }

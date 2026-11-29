@@ -1,5 +1,20 @@
 <?php
 if (!defined('WP_UNINSTALL_PLUGIN')) exit;
+// Only delete known cache records, never recursively remove operator-owned paths.
+if (defined('NCG_SNAPSHOT_DIR')) {
+    require_once __DIR__.'/includes/class-ncg-snapshot-storage.php';
+    require_once __DIR__.'/includes/class-ncg-public-bundle.php';
+    $storage=NCG\SnapshotStorage::configured();
+    if ($storage) {
+        $bundle=NCG\PublicBundle::open($storage->directory());
+        $lock=$bundle?$bundle->lock(true):false;
+        if (!$lock) wp_die('Snapshot storage busy. Disable the public route and retry uninstall.',503);
+        try { $revoked=$bundle->revoke(); } finally { fclose($lock); }
+        if (!$revoked || !$storage->clear()) wp_die('Snapshot cleanup failed. Disable the public route and retry uninstall.',503);
+    } elseif (defined('NCG_PUBLIC_SNAPSHOTS') && NCG_PUBLIC_SNAPSHOTS===true) {
+        wp_die('Public snapshot storage unavailable. Disable the HTTP route and public configuration first.',503);
+    }
+}
 require_once __DIR__ . '/includes/class-ncg-settings.php';
 require_once __DIR__ . '/includes/class-ncg-htaccess.php';
 if (class_exists('NCG\\Htaccess')) { NCG\Htaccess::remove(); }

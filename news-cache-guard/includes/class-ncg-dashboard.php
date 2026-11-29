@@ -381,23 +381,34 @@ final class Dashboard {
         }
         echo '</div><p class="nrg-footnote">Snapshot is collected only while an administrator opens this panel. It excludes cached public requests and cannot establish total server CPU usage, Redis ops or cache-hit ratio.</p>';
         self::card_close();
-        self::card_open('Content Acceleration Engine', 'Opt-in private JSON read models; not a full-page cache.');
+        self::card_open('Content Acceleration Engine', 'Opt-in private read models and separately approved public JSON delivery.');
         $snapshotReady = defined('NCG_SNAPSHOT_DIR') && SnapshotStorage::configured() !== null;
         echo '<p><strong>' . esc_html($snapshotReady ? 'Private storage configured' : 'Private storage unavailable; see CONTENT-ACCELERATION.md') . '</strong></p>';
         $metrics = SnapshotEngine::diagnostics();
         if ($metrics) echo '<p>' . esc_html((string)$metrics['records']) . ' occupied slots / ' . esc_html((string)$metrics['max_records']) . ' · ' . esc_html(size_format($metrics['bytes'])) . ' stored</p>';
+        if ($metrics) {
+            echo '<p>Regeneration: ' . esc_html($metrics['pending'] ? 'Pending/retrying' : 'Generation applied') . '</p>';
+            echo '<p>Public JSON producer: ' . esc_html($metrics['public_configured'] ? 'Configured — HTTP route unverified' : 'Off') . '</p>';
+            echo '<p>Cloudflare URL purge: ' . esc_html($metrics['edge_configured'] ? 'Configured — verify live zone' : 'Off') . '</p>';
+            $edge=get_option('ncg_snapshot_edge_status',[]);
+            if (is_array($edge) && isset($edge['ok'],$edge['at'])) {
+                echo '<p>Last edge attempt: ' . esc_html($edge['ok'] ? 'API reported success' : 'Failed') . ' · ' .
+                    esc_html(wp_date('Y-m-d H:i:s',(int)$edge['at'])) . '</p>';
+            }
+        }
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="ncg_snapshot_settings">';
         wp_nonce_field('ncg_snapshot_settings');
         self::checkbox('enabled', 'Enable private snapshots', SnapshotEngine::enabled(), 'Explicit theme/CLI integration required. Live visibility is checked on reads.');
         submit_button('Save snapshot settings');
         if ($snapshotReady && SnapshotEngine::enabled()) {
             echo '<button type="submit" class="button" name="operation" value="warm">Warm latest articles</button> ';
-            echo '<button type="submit" class="button" name="operation" value="purge">Clear private snapshots</button>';
+            echo '<button type="submit" class="button" name="operation" value="purge">Clear and revoke snapshots</button> ';
+            if (!empty($metrics['public_configured'])) echo '<button type="submit" class="button" name="operation" value="public_refresh">Refresh public bundle</button>';
         }
-        echo '</form><p>Does not bypass WordPress bootstrap, expose raw content over HTTP, or prove faster page loads.</p>';
+        echo '</form><p>Private reads require WordPress. The separately configured public handler bypasses WordPress and SQL, but needs server routing, approval policy and staging verification. No speedup is inferred.</p>';
         self::card_close();
         self::card_open('Breeze / Cloudways', 'Breeze manages its own page-cache exclusions and invalidation.');
-        echo '<p>Configure exclusions and Auto Purge Varnish in Breeze. Newsroom Guard does not add a duplicate Breeze, Varnish or Cloudflare purge.</p>';
+        echo '<p>Configure exclusions and Auto Purge Varnish in Breeze. Newsroom Guard does not duplicate Breeze/Varnish purging. Enable its optional Cloudflare adapter only if no other integration owns the same zone.</p>';
         echo '<p>On staging, confirm a corrected article and its homepage and category listings refresh. Test search, previews and authenticated pages separately, and verify public article HITs with response headers and origin logs.</p>';
         if (strpos($signals['integration'], 'LiteSpeed and Breeze') === 0) {
             self::note('Both integrations were detected. Avoid enabling two WordPress full-page caches for the same site.', 'warning');

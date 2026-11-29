@@ -6,9 +6,35 @@ if (!defined('ABSPATH')) exit;
 
 final class SnapshotCacheAdapter {
     public const EVENT='ncg_snapshot_edge_purge';
+    private static array $previous = [];
     public static function boot(): void {
         add_action(self::EVENT,[self::class,'run'],10,2);
+        if (!defined('NCG_SNAPSHOT_DIR')) return;
+        add_action('pre_post_update',[self::class,'capture_previous'],5,1);
+        add_filter('breeze_purge_post_cache_urls',[self::class,'breeze_urls'],10,3);
     }
+    public static function capture_previous(int $id): void {
+        if (!SnapshotEngine::enabled()) return;
+        $post=get_post($id);
+        if (!$post instanceof \WP_Post || $post->post_type!=='post' || $post->post_status!=='publish') return;
+        $urls=[get_permalink($post)];
+        foreach (wp_get_post_categories($id) as $term) {
+            $url=get_category_link((int)$term);
+            if (is_string($url)) $urls[]=$url;
+        }
+        self::$previous[get_current_blog_id().':'.$id]=self::urls($urls);
+    }
+
+    public static function previous(int $id): array {
+        return self::$previous[get_current_blog_id().':'.$id]??[];
+    }
+
+    /** Extend Breeze's own targeted URL set; never launch a duplicate purge. */
+    public static function breeze_urls($urls,$id,$backend=null) {
+        if (!is_array($urls) || !is_numeric($id)) return $urls;
+        return array_values(array_unique(array_merge($urls,self::previous((int)$id))));
+    }
+
     public static function configured(): bool {
         return defined('NCG_CF_ZONE') && is_string(NCG_CF_ZONE) &&
             preg_match('/^[a-f0-9]{32}$/iD',NCG_CF_ZONE) &&

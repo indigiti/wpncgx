@@ -270,6 +270,10 @@ final class Dashboard {
     }
 
     private static function visual_console(): void {
+        if (defined('NCG_VISUAL_BOOT_FAILED') || !class_exists(VisualMetrics::class,false)) {
+            self::note('Visual monitoring is unavailable. Core protection, publishing and settings remain separate.', 'warning');
+            return;
+        }
         echo '<section class="ncgv-console" id="ncgv-console" aria-label="Plugin intelligence">';
         echo '<div class="ncgv-head"><div><span class="ncgv-kicker">OBSERVABILITY / NEWSROOM GUARD</span><h2>Plugin intelligence</h2><p>Newsroom Guard activity only. Optional history is sampled every 15 minutes.</p></div><span id="ncgv-status" role="status">Loading metrics…</span></div>';
         echo '<div class="ncgv-controls"><label>History <select id="ncgv-period"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></label><button type="button" class="button" id="ncgv-refresh">Refresh</button><label><input type="checkbox" id="ncgv-auto" checked> Auto refresh</label>';

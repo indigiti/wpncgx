@@ -32,6 +32,7 @@ final class Plugin {
         $this->purger->boot();
         SnapshotEngine::boot();
         PublicDelivery::boot();
+        SnapshotCacheAdapter::boot();
         if (is_admin()) {
             $this->admin = new Admin();
             $this->admin->boot();

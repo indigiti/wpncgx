@@ -3,10 +3,13 @@ Contributors: dcn
 Tags: litespeed, cache, redis, rate-limit, news, bots
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 1.2.0-rc10
+Stable tag: 1.3.0-rc1
 License: GPLv2 or later
 
 Integrated newsroom publishing governance, audit and security controls, alongside LiteSpeed cache and origin protection. Editorial enforcement is optional and off by default.
+
+== Content Acceleration preview ==
+* OFF by default; private JSON read models require an explicit storage directory and trusted PHP consumer. See CONTENT-ACCELERATION.md. No zero-SQL or production performance claims.
 
 == Core design ==
 * LiteSpeed public cache remains the first line of defense. Cache HITs do not execute this plugin.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Newsroom Guard
  * Description: Newsroom publishing security, editorial approvals, audit intelligence, LiteSpeed caching and origin protection for WordPress.
- * Version: 1.2.0-rc10
+ * Version: 1.3.0-rc1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: DCN
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('NCG_VERSION', '1.2.0-rc10');
+define('NCG_VERSION', '1.3.0-rc1');
 define('NCG_FILE', __FILE__);
 define('NCG_DIR', plugin_dir_path(__FILE__));
 define('NCG_URL', plugin_dir_url(__FILE__));
@@ -36,6 +36,11 @@ if (is_admin() || (defined('WP_CLI') && WP_CLI)) {
 }
 require_once NCG_DIR . 'includes/class-ncg-htaccess.php';
 require_once NCG_DIR . 'includes/class-ncg-purger.php';
+require_once NCG_DIR . 'includes/class-ncg-snapshot-storage.php';
+require_once NCG_DIR . 'includes/class-ncg-snapshot-engine.php';
+require_once NCG_DIR . 'includes/class-ncg-public-bundle.php';
+require_once NCG_DIR . 'includes/class-ncg-public-delivery.php';
+require_once NCG_DIR . 'includes/class-ncg-snapshot-cache-adapter.php';
 require_once NCG_DIR . 'includes/class-ncg-guard.php';
 require_once NCG_DIR . 'includes/class-ncg-admin.php';
 require_once NCG_DIR . 'includes/class-ncg-worker-guard.php';

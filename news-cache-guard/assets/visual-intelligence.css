@@ -41,3 +41,16 @@
 .nrg-app .nrg-nav-link.is-active,.nrg-app .nrg-nav-link:hover{background:var(--ncgv-bg);color:var(--ncgv-text)!important}
 .nrg-app .nrg-title-block h1,.nrg-app .nrg-panel h2,.nrg-app .nrg-stat strong,.nrg-app .nrg-brand strong,.nrg-app .nrg-system-list strong{color:var(--ncgv-text)}
 @media(max-width:782px){.nrg-app .ncgv-console{padding:12px;border-radius:12px}.nrg-app .ncgv-grid{grid-template-columns:1fr}.nrg-app .ncgv-controls{gap:8px}.nrg-app .ncgv-value{font-size:24px}.nrg-app .ncgv-theme-label{font-size:11px}}
+
+.nrg-app .ncgv-grid{display:flex;flex-direction:column;gap:22px}
+.nrg-app .ncgv-group{min-width:0}
+.nrg-app .ncgv-group-title{font-size:13px;font-weight:700;letter-spacing:.01em;color:var(--ncgv-text);margin:0 0 10px}
+.nrg-app .ncgv-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}
+.nrg-app .nrg-stat>span,.nrg-app .nrg-stat small,.nrg-app .nrg-system-list span,.nrg-app .nrg-event-list small,.nrg-app .nrg-setting small,.nrg-app .nrg-field small,.nrg-app .nrg-panel>p,.nrg-app .nrg-footer,.nrg-app .nrg-footnote{color:var(--ncgv-muted)!important}
+.nrg-app .nrg-setting strong,.nrg-app .nrg-field strong{color:var(--ncgv-text)}
+.nrg-app .nrg-app .nrg-small-btn,.nrg-app .nrg-small-btn,.nrg-app .nrg-actions>a{background:var(--ncgv-panel);border-color:var(--ncgv-border);color:var(--ncgv-text)!important}
+.nrg-app .nrg-actions small,.nrg-app .nrg-event-list time{color:var(--ncgv-muted)}
+.nrg-app .nrg-empty,.nrg-app .nrg-table thead th,.nrg-app .nrg-review-inspection{background:var(--ncgv-bg);border-color:var(--ncgv-border);color:var(--ncgv-muted)}
+.nrg-app .nrg-divider{background:var(--ncgv-border)}
+.nrg-app .nrg-panel input:not([type=checkbox]):not([type=radio]):not([type=hidden]),.nrg-app .nrg-panel select,.nrg-app .nrg-panel textarea{background:var(--ncgv-panel);color:var(--ncgv-text);border-color:var(--ncgv-border)}
+@media(max-width:782px){.nrg-app .ncgv-card-grid{grid-template-columns:1fr}.nrg-app .ncgv-grid{gap:18px}.nrg-app .nrg-top-actions{flex-wrap:wrap}.nrg-app .nrg-topbar{flex-wrap:wrap}}

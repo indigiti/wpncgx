@@ -51,6 +51,7 @@ require_once NCG_DIR . 'includes/class-ncg-editorial-hardening.php';
 require_once NCG_DIR . 'includes/class-ncg-editorial-workflow.php';
 require_once NCG_DIR . 'includes/class-ncg-editorial-admin.php';
 require_once NCG_DIR . 'includes/class-ncg-dashboard.php';
+require_once NCG_DIR . 'includes/class-ncg-visual-metrics.php';
 
 register_activation_hook(__FILE__, ['NCG\\Plugin', 'activate']);
 register_deactivation_hook(__FILE__, ['NCG\\Plugin', 'deactivate']);

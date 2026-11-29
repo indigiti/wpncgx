@@ -31,6 +31,7 @@ final class Plugin {
         $this->guard->boot();
         $this->purger->boot();
         SnapshotEngine::boot();
+        PublicDelivery::boot();
         if (is_admin()) {
             $this->admin = new Admin();
             $this->admin->boot();

@@ -1,0 +1,186 @@
+<?php
+/** Opt-in private read models, no global query interception or public route. */
+declare(strict_types=1);
+namespace NCG;
+if (!defined('ABSPATH')) exit;
+
+final class SnapshotEngine {
+    public const ENABLED = 'ncg_snapshot_enabled';
+    public const REVISION = 'ncg_snapshot_revision';
+    public const WARM = 'ncg_snapshot_warm';
+    public const LIST_TTL = 30;
+    private static bool $booted = false;
+
+    public static function enabled(): bool {
+        return defined('NCG_SNAPSHOT_DIR') && (bool)get_option(self::ENABLED, false);
+    }
+
+    public static function boot(): void {
+        if (self::$booted) return;
+        self::$booted = true;
+        add_action('admin_post_ncg_snapshot_settings', [self::class, 'save_settings']);
+        add_action(self::WARM, [self::class, 'warm']);
+        if (defined('WP_CLI') && WP_CLI) \WP_CLI::add_command('ncg snapshots', SnapshotCLI::class);
+        if (!self::enabled()) return;
+        add_action('clean_post_cache', [self::class, 'changed'], 10, 2);
+        add_action('before_delete_post', [self::class, 'changed'], 10, 2);
+        add_action('wp_after_insert_post', [self::class, 'saved'], 30, 2);
+        add_action('set_object_terms', [self::class, 'terms_changed'], 10, 1);
+        foreach (['created_term','edited_term','delete_term'] as $hook) {
+            add_action($hook, [self::class, 'invalidate'], 10, 0);
+        }
+    }
+
+    private static function storage(): ?SnapshotStorage {
+        return self::enabled() ? SnapshotStorage::configured() : null;
+    }
+
+    public static function invalidate(): void {
+        if (!self::enabled()) return;
+        update_option(self::REVISION, wp_generate_uuid4(), false);
+        if (!wp_next_scheduled(self::WARM)) wp_schedule_single_event(time()+10, self::WARM);
+    }
+
+    public static function changed(int $id, $post = null): void {
+        if (!$post instanceof \WP_Post) $post = get_post($id);
+        if (!$post instanceof \WP_Post || $post->post_type !== 'post') return;
+        $store = self::storage();
+        if ($store) $store->remove('article:'.$id);
+        self::invalidate();
+    }
+
+    public static function terms_changed(int $id): void { self::changed($id); }
+
+    private static function eligible($post): bool {
+        return $post instanceof \WP_Post && $post->post_type === 'post' &&
+            $post->post_status === 'publish' && $post->post_password === '';
+    }
+
+    private static function project(\WP_Post $post): array {
+        // Raw fields, NOT rendered public HTML. Consumers apply access controls and escaping.
+        return ['id'=>(int)$post->ID,'title'=>$post->post_title,'slug'=>$post->post_name,
+            'excerpt'=>$post->post_excerpt,'content'=>$post->post_content,
+            'published_gmt'=>$post->post_date_gmt,'modified_gmt'=>$post->post_modified_gmt];
+    }
+
+    private static function revision(array $data): string {
+        return hash('sha256', serialize($data));
+    }
+
+    public static function saved(int $id, \WP_Post $post): void {
+        if ($post->post_type !== 'post') return;
+        self::invalidate();
+        $store = self::storage();
+        if (!$store) return;
+        $current = get_post($id);
+        if (!self::eligible($current)) { $store->remove('article:'.$id); return; }
+        $data = self::project($current);
+        $store->write('article:'.$id, self::revision($data), $data);
+    }
+
+    /** Private trusted PHP API. Current WP_Post visibility check is mandatory. */
+    public static function article(int $id): ?array {
+        if ($id <= 0) return null;
+        $post = get_post($id);
+        if (!self::eligible($post)) return null;
+        $data = self::project($post);
+        $store = self::storage();
+        if (!$store) return $data;
+        $key = 'article:'.$id;
+        $revision = self::revision($data);
+        $hit = $store->read($key, $revision, 86400);
+        if ($hit !== null && $hit === $data) return $hit;
+        $store->write($key, $revision, $data);
+        return $data;
+    }
+
+    /** Latest or exact-category candidate IDs; no implicit WP_Query substitution.
+     * A warm selection still revalidates the current eligibility in bulk.
+     * No personalized, restricted or multilingual query-filter support.
+     */
+    public static function latest(int $limit = 20, int $category = 0): array {
+        $limit = max(1,min(50,$limit)); $category = max(0,$category);
+        $args = ['post_type'=>'post','post_status'=>'publish','has_password'=>false,
+            'posts_per_page'=>$limit,'ignore_sticky_posts'=>true,'no_found_rows'=>true,
+            'orderby'=>['date'=>'DESC','ID'=>'DESC'],'update_post_meta_cache'=>false,
+            'update_post_term_cache'=>false,'suppress_filters'=>true];
+        if ($category > 0) $args['category__in'] = [$category];
+        $store = self::storage();
+        $key = 'list:'.$category.':'.$limit;
+        $revision = $store ? (string)get_option(self::REVISION,'') : '';
+        if ($revision !== '' && $store) {
+            $hit = $store->read($key,$revision,self::LIST_TTL);
+            if (is_array($hit) && count($hit) <= $limit && array_values($hit) === $hit &&
+                count(array_filter($hit,static function($id): bool {return is_int($id)&&$id>0;})) === count($hit)) {
+                if ($hit === []) return [];
+                $check = $args; $check['post__in'] = $hit; $check['orderby'] = 'post__in';
+                if (self::ids(get_posts($check)) === $hit) return $hit;
+            }
+        }
+        $ids = self::ids(get_posts($args));
+        if ($store && $revision !== '') $store->write($key,$revision,$ids);
+        return $ids;
+    }
+
+    private static function ids(array $posts): array {
+        $ids = [];
+        foreach ($posts as $post) if (self::eligible($post)) $ids[] = (int)$post->ID;
+        return array_values(array_unique($ids));
+    }
+
+    /** Single coalesced bounded job. Never loops through the full archive. */
+    public static function warm(): void {
+        if (!self::storage()) return;
+        if (!get_option(self::REVISION,'')) update_option(self::REVISION,wp_generate_uuid4(),false);
+        foreach (self::latest(20) as $id) self::article($id);
+    }
+
+    public static function diagnostics(): array {
+        $store = self::storage();
+        return $store ? $store->diagnostics() : [];
+    }
+
+    public static function purge(): bool {
+        self::invalidate();
+        $store = SnapshotStorage::configured();
+        return $store ? $store->clear() : false;
+    }
+
+    public static function save_settings(): void {
+        if (!current_user_can('manage_options')) wp_die('Forbidden',403);
+        check_admin_referer('ncg_snapshot_settings');
+        $enable = !empty($_POST['enabled']) && SnapshotStorage::configured() !== null;
+        if (!$enable) {
+            update_option(self::ENABLED,0,false);
+            wp_clear_scheduled_hook(self::WARM);
+        } else {
+            update_option(self::ENABLED,1,false);
+            self::invalidate();
+        }
+        wp_safe_redirect(Dashboard::url('cache'));
+        exit;
+    }
+
+    public static function deactivate(): void {
+        wp_clear_scheduled_hook(self::WARM);
+        update_option(self::ENABLED,0,false);
+    }
+}
+
+final class SnapshotCLI {
+    /** Warm the latest 20 articles. */
+    public function warm(): void {
+        if (!SnapshotEngine::enabled()) \WP_CLI::error('Enable private snapshot storage first.');
+        SnapshotEngine::warm();
+        \WP_CLI::success('Warm attempt completed; inspect status.');
+    }
+    /** Inspect private storage. */
+    public function status(): void {
+        \WP_CLI::log(wp_json_encode(SnapshotEngine::diagnostics()));
+    }
+    /** Invalidate and clear the bounded private cache. */
+    public function purge(): void {
+        if (!SnapshotEngine::purge()) \WP_CLI::error('Storage unavailable or busy.');
+        \WP_CLI::success('Private snapshot slots cleared.');
+    }
+}

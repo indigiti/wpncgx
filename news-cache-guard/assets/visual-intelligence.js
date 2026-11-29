@@ -46,12 +46,14 @@
     {id:'articles',title:'Approved public articles',unit:'articles',key:'public_articles',max:50,icon:'zap',note:'Current valid public bundle only'},
     {id:'lease',title:'Public lease remaining',unit:'s',key:'public_lease_seconds',max:120,icon:'zap',note:'Readable lease; unavailable when revoked or expired'},
     {id:'worker',title:'Metrics collection delay',unit:'s',key:'cron_delay_seconds',icon:'activity',note:'Delay of the plugin’s next metrics collection event'},
+    {id:'bot',title:'Bot protection module',unit:'',key:'bot_enabled',binary:true,icon:'shield',note:'Module switch only; see Bot Protection for enforcement mode'},
+    {id:'workermodule',title:'Worker Guard module',unit:'',key:'worker_enabled',binary:true,icon:'activity',note:'Configured module switch, not proof that a job ran'},
     {id:'pending',title:'Regeneration pending',unit:'',key:'snapshot_pending',binary:true,icon:'zap',note:'Plugin snapshot generation status'}
   ];
   const groups=[
     ['Origin protection & security',['traffic','security','denied','scanner','dryrun','xmlrpc','notfound','protected']],
     ['Content acceleration & cache actions',['regeneration','slots','snapshotbytes','articles','lease','pending']],
-    ['Plugin collection',['worker']]
+    ['Plugin modules & collection',['bot','workermodule','worker']]
   ];
   const defaultHidden=['xmlrpc','notfound','protected'];
   let hidden = get('hidden',defaultHidden);
@@ -130,7 +132,7 @@
       const live=!d.kind;
       const last=points[points.length-1];
       const value=live||d.kind==='daily'?(valid(current)?current/(d.scale||1):null):(last?.v??null);
-      card.append(el('strong','ncgv-value',d.binary?(value===1?'Pending':value===0?'Applied':'Unavailable'):fmt(value,d.unit)));
+      card.append(el('strong','ncgv-value',d.binary?(value===1?(d.id==='pending'?'Pending':'Enabled'):value===0?(d.id==='pending'?'Applied':'Disabled'):'Unavailable'):fmt(value,d.unit)));
       card.append(el('small','ncgv-note',d.kind==='daily'?'Current UTC-day count · chart shows interval deltas':d.note));
       if(d.kind==='daily')card.append(el('small','ncgv-note',d.note));
       if(d.max&&valid(value)){

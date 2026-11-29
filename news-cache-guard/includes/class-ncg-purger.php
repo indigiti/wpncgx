@@ -52,6 +52,8 @@ final class Purger {
             $urls[] = home_url('/sitemap_index.xml');
         }
 
+        if (class_exists(SnapshotCacheAdapter::class,false))
+            $urls=array_merge($urls,SnapshotCacheAdapter::previous($postId));
         // Avoid accidental duplicate URLs in a single saved article's purge set.
         foreach (array_unique(array_filter($urls, 'is_string')) as $target) {
             LiteSpeed::purge_url($target);

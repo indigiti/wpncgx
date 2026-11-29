@@ -175,7 +175,9 @@ final class SnapshotEngine {
     }
 
     public static function purge(): bool {
+        if (!PublicDelivery::disable()) return false;
         self::invalidate();
+        PublicDelivery::schedule();
         $store = SnapshotStorage::configured();
         return $store ? $store->clear() : false;
     }
@@ -235,6 +237,29 @@ final class SnapshotCLI {
         $storage=SnapshotStorage::configured();
         if (!$storage) \WP_CLI::error('Private storage unavailable.');
         \WP_CLI::log($storage->directory());
+    }
+    /** Compare bounded native and snapshot read paths in this CLI process. */
+    public function benchmark(): void {
+        if (!SnapshotEngine::enabled()) \WP_CLI::error('Enable private snapshots first.');
+        $args=['post_type'=>'post','post_status'=>'publish','has_password'=>false,
+            'posts_per_page'=>20,'ignore_sticky_posts'=>true,'no_found_rows'=>true,
+            'orderby'=>['date'=>'DESC','ID'=>'DESC'],'update_post_meta_cache'=>false,
+            'update_post_term_cache'=>false,'suppress_filters'=>true];
+        SnapshotEngine::warm();
+        $measure=static function(callable $fn): array {
+            $samples=[];$queries=0;
+            for ($i=0;$i<20;$i++) {
+                $q=get_num_queries();$start=hrtime(true);
+                $fn();
+                $samples[]=(hrtime(true)-$start)/1000000;
+                $queries+=get_num_queries()-$q;
+            }
+            sort($samples);
+            return ['p50_ms'=>round($samples[9],3),'p95_ms'=>round($samples[18],3),'total_queries'=>$queries];
+        };
+        \WP_CLI::log(wp_json_encode(['native'=>$measure(static function() use($args) {get_posts($args);}),
+            'snapshot'=>$measure(static function() {SnapshotEngine::latest(20);}),
+            'scope'=>'warm same-process CLI only; not HTTP, CPU or load test']));
     }
     /** Inspect private storage. */
     public function status(): void {

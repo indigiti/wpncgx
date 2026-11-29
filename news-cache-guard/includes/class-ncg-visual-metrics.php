@@ -25,7 +25,9 @@ final class VisualMetrics {
         add_action(self::EVENT,[self::class,'collect']);
         add_action('rest_api_init',[VisualAccess::class,'routes']);
         add_action('admin_init',static function(): void {
-            if (current_user_can('manage_options')) VisualHistory::migrate();
+            if (!current_user_can('manage_options')) return;
+            if (!isset($_GET['page']) || $_GET['page']!=='newsroom-guard') return;
+            try { VisualHistory::migrate(); } catch (\Throwable $e) { /* Retry on next authorized view. */ }
         });
         add_action('admin_post_ncg_visual_settings',[self::class,'settings']);
         add_action('admin_post_ncg_visual_export',[VisualAccess::class,'export']);
@@ -50,7 +52,7 @@ final class VisualMetrics {
     public static function current(): array {return VisualSource::current();}
     public static function collect(): void {
         if (!self::enabled()) return;
-        try {VisualHistory::collect([VisualSource::class,'current']);}
+        try {VisualHistory::migrate(); VisualHistory::collect([VisualSource::class,'current']);}
         catch (\Throwable $e) { /* Monitoring is non-critical; stale sample is visible. */ }
     }
     public static function payload(): array {

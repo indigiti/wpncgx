@@ -390,6 +390,10 @@ final class Dashboard {
         wp_nonce_field('ncg_snapshot_settings');
         self::checkbox('enabled', 'Enable private snapshots', SnapshotEngine::enabled(), 'Explicit theme/CLI integration required. Live visibility is checked on reads.');
         submit_button('Save snapshot settings');
+        if ($snapshotReady && SnapshotEngine::enabled()) {
+            echo '<button type="submit" class="button" name="operation" value="warm">Warm latest articles</button> ';
+            echo '<button type="submit" class="button" name="operation" value="purge">Clear private snapshots</button>';
+        }
         echo '</form><p>Does not bypass WordPress bootstrap, expose raw content over HTTP, or prove faster page loads.</p>';
         self::card_close();
         self::card_open('Breeze / Cloudways', 'Breeze manages its own page-cache exclusions and invalidation.');

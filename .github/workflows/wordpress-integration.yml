@@ -12,7 +12,7 @@ on:
 
 jobs:
   wordpress-api-integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mariadb:
         image: mariadb:10.11
@@ -292,6 +292,32 @@ jobs:
           $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-public-delivery.php
       - name: Verify P3 worker and cron diagnostics are read-only
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-worker-diagnostics.php
+      - name: Verify visual telemetry permissions and bounded history
+        run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-visual-metrics.php
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix /tmp/ncg-browser --no-audit --no-fund playwright@1.51.1
+          /tmp/ncg-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify actual WordPress visual dashboard in Chromium
+        run: |
+          set -euo pipefail
+          WP="php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test"
+          # Earlier integration fixtures can modify site URLs. Restore the actual HTTP document root.
+          $WP option update siteurl 'http://localhost:8080'
+          $WP option update home 'http://localhost:8080'
+          $WP config set WP_HOME 'http://localhost:8080'
+          $WP config set WP_SITEURL 'http://localhost:8080'
+          $WP option update permalink_structure ''
+          $WP option update ncg_visual_metrics_enabled 1
+          $WP eval '\NCG\VisualMetrics::collect();'
+          php -S localhost:8080 -t /tmp/ncg-wp-test >/tmp/ncg-browser-server.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true; cat /tmp/ncg-browser-server.log | tail -60' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://localhost:8080/wp-login.php >/dev/null; then break; fi
+            sleep 1
+          done
+          NCG_PLAYWRIGHT_MODULE=/tmp/ncg-browser/node_modules/playwright node news-cache-guard/tests/visual-browser.cjs
       - name: Explain limits
         run: |
           echo "PASS: WordPress API integration on ephemeral MariaDB test site."

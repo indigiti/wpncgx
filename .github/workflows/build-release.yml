@@ -41,14 +41,17 @@ jobs:
         run: |
           set -euo pipefail
           grep -Eq 'Plugin Name: Newsroom Guard' news-cache-guard/news-cache-guard.php
-          grep -Fq 'Version: 1.3.0-rc1' news-cache-guard/news-cache-guard.php
-          grep -Fq "define('NCG_VERSION', '1.3.0-rc1');" news-cache-guard/news-cache-guard.php
+          grep -Fq 'Version: 1.4.0-rc1' news-cache-guard/news-cache-guard.php
+          grep -Fq "define('NCG_VERSION', '1.4.0-rc1');" news-cache-guard/news-cache-guard.php
           find news-cache-guard -name '*.php' -print0 | xargs -0 -n1 php -l
           bash -n news-cache-guard/tools/cache-probe.sh
 
       - name: Run complete standalone release preflight
         shell: bash
         run: bash news-cache-guard/tools/release-preflight.sh
+
+      - name: Verify local dashboard JavaScript syntax
+        run: node --check news-cache-guard/assets/visual-intelligence.js
 
       - name: Package installable WordPress ZIP
         shell: bash
@@ -57,22 +60,26 @@ jobs:
           mkdir -p dist
           # WordPress requires the existing plugin slug as the top-level ZIP folder.
           # Preserve the bundled MU-plugin source as a separate manually-installed option.
-          zip -q -r dist/newsroom-guard-1.3.0-rc1.zip news-cache-guard \
+          zip -q -r dist/newsroom-guard-1.4.0-rc1.zip news-cache-guard \
             -x 'news-cache-guard/tests/*'
-          unzip -t dist/newsroom-guard-1.3.0-rc1.zip
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/news-cache-guard.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-dashboard.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-storage.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-engine.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/delivery/news.json.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-public-bundle.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-counter.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-worker-diagnostics.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-cache-environment.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-editorial-workflow.php'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/assets/newsroom-dashboard.css'
-          unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -Fx 'news-cache-guard/mu-plugins/wp-search-guard.php'
-          if unzip -Z -1 dist/newsroom-guard-1.3.0-rc1.zip | grep -E '^news-cache-guard/tests/'; then
+          unzip -t dist/newsroom-guard-1.4.0-rc1.zip
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/news-cache-guard.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-dashboard.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-storage.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-snapshot-engine.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/delivery/news.json.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-public-bundle.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-counter.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-worker-diagnostics.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-cache-environment.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-editorial-workflow.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/assets/newsroom-dashboard.css'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/includes/class-ncg-visual-metrics.php'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/assets/visual-intelligence.js'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/assets/visual-intelligence.css'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/assets/LUCIDE-LICENSE.txt'
+          unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -Fx 'news-cache-guard/mu-plugins/wp-search-guard.php'
+          if unzip -Z -1 dist/newsroom-guard-1.4.0-rc1.zip | grep -E '^news-cache-guard/tests/'; then
             echo "::error::Testing scripts should not be included in the installable plugin ZIP"
             exit 1
           fi
@@ -83,15 +90,15 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum newsroom-guard-1.3.0-rc1.zip > SHA256SUMS.txt
+          sha256sum newsroom-guard-1.4.0-rc1.zip > SHA256SUMS.txt
           echo "sha256=$(cut -d' ' -f1 SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
           import hashlib,json,os,pathlib
-          package=pathlib.Path('newsroom-guard-1.3.0-rc1.zip')
+          package=pathlib.Path('newsroom-guard-1.4.0-rc1.zip')
           metadata={
               'name':'Newsroom Guard',
               'plugin_slug':'news-cache-guard',
-              'version':'1.3.0-rc1',
+              'version':'1.4.0-rc1',
               'channel':'testing-prerelease',
               'artifact_name':'digiops-release',
               'source_repository':os.environ['GITHUB_REPOSITORY'],
@@ -99,6 +106,7 @@ jobs:
               'wordpress_zip':package.name,
               'sha256':hashlib.sha256(package.read_bytes()).hexdigest(),
               'editorial_enforcement_default':'off',
+              'historical_metrics_default':'off',
               'mu_plugin_activation':'manual installation to wp-content/mu-plugins'
           }
           pathlib.Path('manifest.json').write_text(json.dumps(metadata,indent=2)+'\n',encoding='utf-8')
@@ -109,7 +117,7 @@ jobs:
         with:
           name: digiops-release
           path: |
-            dist/newsroom-guard-1.3.0-rc1.zip
+            dist/newsroom-guard-1.4.0-rc1.zip
             dist/SHA256SUMS.txt
             dist/manifest.json
           if-no-files-found: error
@@ -119,7 +127,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo '### Newsroom Guard v1.3.0-rc1 — testing release'
+            echo '### Newsroom Guard v1.4.0-rc1 — testing release'
             echo
             echo 'Artifact: `digiops-release` (installable WordPress ZIP, checksum and manifest)'
             echo
@@ -152,7 +160,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v1.3.0-rc1
+          TAG: v1.4.0-rc1
         run: |
           set -euo pipefail
           cd dist
@@ -166,11 +174,16 @@ jobs:
               exit 1
             fi
             gh release upload "$TAG" \
-              dist/newsroom-guard-1.3.0-rc1.zip dist/SHA256SUMS.txt dist/manifest.json \
+              dist/newsroom-guard-1.4.0-rc1.zip dist/SHA256SUMS.txt dist/manifest.json \
               --clobber --repo "$GITHUB_REPOSITORY"
           else
             cat > dist/RELEASE-NOTES.md <<'NOTES'
-          Newsroom Guard v1.3.0-rc1 — TESTING ONLY.
+          Newsroom Guard v1.4.0-rc1 — TESTING ONLY.
+
+          Includes the visual intelligence dashboard: local SVG charts, themes,
+          opt-in scheduled telemetry, authenticated exports and host ingestion.
+          Server and provider metrics require configured sources. No live
+          hosting validation or site speedup is claimed.
 
           Includes an opt-in private JSON read-model preview. No direct HTTP
           delivery, measured SQL reduction or outage-serving claim. See
@@ -200,8 +213,8 @@ jobs:
           enabling the approval and post-publication lock enforcement modules.
           NOTES
             gh release create "$TAG" \
-              dist/newsroom-guard-1.3.0-rc1.zip dist/SHA256SUMS.txt dist/manifest.json \
+              dist/newsroom-guard-1.4.0-rc1.zip dist/SHA256SUMS.txt dist/manifest.json \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'Newsroom Guard v1.3.0-rc1 — Testing' \
+              --title 'Newsroom Guard v1.4.0-rc1 — Testing' \
               --notes-file dist/RELEASE-NOTES.md --prerelease
           fi

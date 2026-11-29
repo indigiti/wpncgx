@@ -67,6 +67,13 @@ final class Counter {
         return $v === false ? 0 : (int)$v;
     }
 
+    /** Null means no retained counter sample, not a measured zero. */
+    public static function stat_sample(string $name): ?int {
+        if (!self::available()) return null;
+        $v=wp_cache_get(self::key('stat',$name,gmdate('Ymd')),self::GROUP);
+        return is_numeric($v)&&$v>=0?(int)$v:null;
+    }
+
     /** Manual, read-only-to-site diagnostic. Writes only short-lived object-cache keys. */
     public static function atomic_probe(): array {
         if (!self::available()) return ['ok' => false, 'reason' => 'No persistent object cache configured'];

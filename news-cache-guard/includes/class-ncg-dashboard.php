@@ -94,6 +94,15 @@ final class Dashboard {
         wp_enqueue_style('nrg-admin', NCG_URL . 'assets/newsroom-dashboard.css', [], NCG_VERSION);
         // WordPress dashicons are already included on most admin screens.
         wp_enqueue_style('dashicons');
+        if ($hook === 'tools_page_' . self::SLUG) {
+            wp_enqueue_style('ncg-visual', NCG_URL . 'assets/visual-intelligence.css', ['nrg-admin'], NCG_VERSION);
+            wp_enqueue_script('ncg-visual', NCG_URL . 'assets/visual-intelligence.js', [], NCG_VERSION, true);
+            wp_localize_script('ncg-visual','NCGVisual',[
+                'url'=>esc_url_raw(rest_url('ncg/v1/visual-metrics')),
+                'nonce'=>wp_create_nonce('wp_rest'),
+                'scope'=>get_current_blog_id().':'.get_current_user_id(),
+            ]);
+        }
     }
 
     public static function url(string $tab = 'overview', array $args = []): string {
@@ -138,6 +147,7 @@ final class Dashboard {
         echo '<main class="nrg-main"><header class="nrg-topbar"><div class="nrg-breadcrumb">Newsroom Guard <span>/</span> ' .
             esc_html($items[$tab][0]) . '</div><div class="nrg-top-actions">';
         echo '<span class="nrg-top-site">' . esc_html(get_bloginfo('name')) . '</span>';
+        echo '<label class="ncgv-theme-label">Theme <select id="ncgv-theme" aria-label="Dashboard theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>';
         echo '<a class="nrg-small-btn" href="' . esc_url(self::url('settings',['panel'=>'updates'])) . '">GitHub updates</a>';
         echo '<a class="nrg-small-btn" href="' . esc_url(self::url('settings',['panel'=>'advanced'])) . '">Advanced controls</a>';
         echo '</div></header><div class="nrg-content">';
@@ -211,6 +221,7 @@ final class Dashboard {
     }
 
     private static function overview(): void {
+        self::visual_console();
         global $wpdb;
         $ed = Editorial::settings();
         $ready = self::tables_ready();
@@ -256,6 +267,20 @@ final class Dashboard {
                 '</strong><small>' . esc_html($action[2]) . '</small></span><span aria-hidden="true">↗</span></a>';
         }
         echo '</div>'; self::card_close(); echo '</div>';
+    }
+
+    private static function visual_console(): void {
+        echo '<section class="ncgv-console" id="ncgv-console" aria-label="Performance intelligence">';
+        echo '<div class="ncgv-head"><div><span class="ncgv-kicker">OBSERVABILITY / SITE</span><h2>Performance intelligence</h2><p>Measured signals only. Historical samples are collected every 15 minutes.</p></div><span id="ncgv-status" role="status">Loading metrics…</span></div>';
+        echo '<div class="ncgv-controls"><label>History <select id="ncgv-period"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></label><button type="button" class="button" id="ncgv-refresh">Refresh</button><label><input type="checkbox" id="ncgv-auto" checked> Auto refresh</label>';
+        echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=csv'),'ncg_visual_export')).'">CSV</a>';
+        echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=json'),'ncg_visual_export')).'">JSON</a></div>';
+        echo '<form class="ncgv-collector" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="ncg_visual_settings">';
+        wp_nonce_field('ncg_visual_settings');
+        echo '<label><input type="checkbox" name="enabled" value="1" '.checked(VisualMetrics::enabled(),true,false).'> Collect historical samples</label> <button type="submit" class="button">Save</button></form>';
+        echo '<details class="ncgv-widgets"><summary>Configure visible widgets</summary><div id="ncgv-widget-options"></div></details>';
+        echo '<div id="ncgv-grid" class="ncgv-grid" aria-label="Performance metrics"></div><div id="ncgv-timeline" class="ncgv-timeline"></div>';
+        echo '<noscript>Enable JavaScript to view charts. Existing metrics, controls and reports remain available below.</noscript></section>';
     }
 
     private static function activity_chart(bool $ready): void {

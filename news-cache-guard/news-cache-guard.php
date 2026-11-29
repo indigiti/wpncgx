@@ -40,6 +40,7 @@ require_once NCG_DIR . 'includes/class-ncg-snapshot-storage.php';
 require_once NCG_DIR . 'includes/class-ncg-snapshot-engine.php';
 require_once NCG_DIR . 'includes/class-ncg-public-bundle.php';
 require_once NCG_DIR . 'includes/class-ncg-public-delivery.php';
+require_once NCG_DIR . 'includes/class-ncg-snapshot-cache-adapter.php';
 require_once NCG_DIR . 'includes/class-ncg-guard.php';
 require_once NCG_DIR . 'includes/class-ncg-admin.php';
 require_once NCG_DIR . 'includes/class-ncg-worker-guard.php';

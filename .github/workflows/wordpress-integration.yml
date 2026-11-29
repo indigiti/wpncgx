@@ -294,6 +294,27 @@ jobs:
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-worker-diagnostics.php
       - name: Verify visual telemetry permissions and bounded history
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-visual-metrics.php
+      - name: Verify core hooks survive an isolated visual bootstrap failure
+        run: |
+          set -euo pipefail
+          target=/tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/includes/class-ncg-visual-schema.php
+          cp "$target" "$target.backup"
+          trap 'mv -f "$target.backup" "$target"' EXIT
+          printf '<?php throw new \\RuntimeException("CI visual fault injection");\n' > "$target"
+          php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval '
+            if (!defined("NCG_VISUAL_BOOT_FAILED")) WP_CLI::error("Visual failure was not isolated");
+            $guard=false; $purger=false;
+            foreach ($GLOBALS["wp_filter"]["template_redirect"]->callbacks[0] ?? [] as $entry) {
+              $fn=$entry["function"];
+              if (is_array($fn) && $fn[0] instanceof \\NCG\\Guard) $guard=true;
+            }
+            foreach ($GLOBALS["wp_filter"]["wp_after_insert_post"]->callbacks[20] ?? [] as $entry) {
+              $fn=$entry["function"];
+              if (is_array($fn) && $fn[0] instanceof \\NCG\\Purger) $purger=true;
+            }
+            if (!$guard || !$purger || !class_exists("\\NCG\\Editorial")) WP_CLI::error("Core registration was lost");
+            WP_CLI::success("Visual bootstrap failure leaves core hooks registered");
+          '
       - name: Install isolated browser test runtime
         run: |
           npm install --prefix /tmp/ncg-browser --no-audit --no-fund playwright@1.51.1

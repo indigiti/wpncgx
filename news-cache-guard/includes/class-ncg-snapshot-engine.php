@@ -158,6 +158,7 @@ final class SnapshotEngine {
             exit;
         }
         $enable = !empty($_POST['enabled']) && SnapshotStorage::configured() !== null;
+        if (!$enable && !PublicDelivery::disable()) wp_die('Cannot revoke public snapshots. Disable the HTTP route first.',503);
         if (!$enable) {
             update_option(self::ENABLED,0,false);
             wp_clear_scheduled_hook(self::WARM);
@@ -166,12 +167,14 @@ final class SnapshotEngine {
         } else {
             update_option(self::ENABLED,1,false);
             self::invalidate();
+            PublicDelivery::schedule();
         }
         wp_safe_redirect(Dashboard::url('cache'));
         exit;
     }
 
     public static function deactivate(): void {
+        if (!PublicDelivery::disable()) wp_die('Cannot revoke public snapshots. Disable the HTTP route first.',503);
         wp_clear_scheduled_hook(self::WARM);
         update_option(self::ENABLED,0,false);
     }
@@ -183,6 +186,18 @@ final class SnapshotCLI {
         if (!SnapshotEngine::enabled()) \WP_CLI::error('Enable private snapshot storage first.');
         SnapshotEngine::warm();
         \WP_CLI::success('Warm attempt completed; inspect status.');
+    }
+    /** Refresh explicitly approved public bundle. */
+    public function public_refresh(): void {
+        PublicDelivery::schedule();
+        if (!PublicDelivery::refresh()) \WP_CLI::error('Public delivery disabled, busy or unavailable.');
+        \WP_CLI::success('Public bundle refreshed.');
+    }
+    /** Show configured private site directory to the operator. */
+    public function directory(): void {
+        $storage=SnapshotStorage::configured();
+        if (!$storage) \WP_CLI::error('Private storage unavailable.');
+        \WP_CLI::log($storage->directory());
     }
     /** Inspect private storage. */
     public function status(): void {

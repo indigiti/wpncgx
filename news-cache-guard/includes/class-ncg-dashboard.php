@@ -243,7 +243,7 @@ final class Dashboard {
         self::stat('Recorded activity', $edits, 'Last 7 days (UTC)');
         self::stat('Security events', $alerts, 'Last 7 days (UTC)', 'nrg-stat-accent');
         self::stat('Origin requests', Counter::available() ? number_format_i18n(Counter::stat_value('origin_requests')) : 'N/A',
-            Counter::available() ? 'Today · Redis counters' : 'Redis not connected');
+            Counter::available() ? 'Today · persistent object-cache counters' : 'Persistent object cache unavailable');
         echo '</div><div class="nrg-columns">';
         self::card_open('Publishing activity', 'Verified audit events · last 14 days');
         self::activity_chart($ready);
@@ -270,8 +270,8 @@ final class Dashboard {
     }
 
     private static function visual_console(): void {
-        echo '<section class="ncgv-console" id="ncgv-console" aria-label="Performance intelligence">';
-        echo '<div class="ncgv-head"><div><span class="ncgv-kicker">OBSERVABILITY / SITE</span><h2>Performance intelligence</h2><p>Measured signals only. Historical samples are collected every 15 minutes.</p></div><span id="ncgv-status" role="status">Loading metrics…</span></div>';
+        echo '<section class="ncgv-console" id="ncgv-console" aria-label="Plugin intelligence">';
+        echo '<div class="ncgv-head"><div><span class="ncgv-kicker">OBSERVABILITY / NEWSROOM GUARD</span><h2>Plugin intelligence</h2><p>Newsroom Guard activity only. Optional history is sampled every 15 minutes.</p></div><span id="ncgv-status" role="status">Loading metrics…</span></div>';
         echo '<div class="ncgv-controls"><label>History <select id="ncgv-period"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></label><button type="button" class="button" id="ncgv-refresh">Refresh</button><label><input type="checkbox" id="ncgv-auto" checked> Auto refresh</label>';
         echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=csv'),'ncg_visual_export')).'">CSV</a>';
         echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=json'),'ncg_visual_export')).'">JSON</a></div>';
@@ -279,7 +279,7 @@ final class Dashboard {
         wp_nonce_field('ncg_visual_settings');
         echo '<label><input type="checkbox" name="enabled" value="1" '.checked(VisualMetrics::enabled(),true,false).'> Collect historical samples</label> <button type="submit" class="button">Save</button></form>';
         echo '<details class="ncgv-widgets"><summary>Configure visible widgets</summary><div id="ncgv-widget-options"></div></details>';
-        echo '<div id="ncgv-grid" class="ncgv-grid" aria-label="Performance metrics"></div><div id="ncgv-timeline" class="ncgv-timeline"></div>';
+        echo '<div id="ncgv-grid" class="ncgv-grid" aria-label="Plugin metrics"></div><div id="ncgv-timeline" class="ncgv-timeline"></div>';
         echo '<noscript>Enable JavaScript to view charts. Existing metrics, controls and reports remain available below.</noscript></section>';
     }
 
@@ -390,21 +390,6 @@ final class Dashboard {
             echo '<div><span>' . esc_html($labels[$name] ?? $name) . '</span><strong>' . esc_html($value) . '</strong></div>';
         }
         echo '</div><p class="nrg-footnote">Do not enable a second page cache or purge an entire CDN based on these signals. Verify which cache handles HTML and its actual invalidation before rollout.</p>';
-        self::card_close();
-        self::card_open('Current admin PHP request', 'Lightweight in-process snapshot; not whole-server CPU/RAM or frontend performance');
-        $snapshot = CacheEnvironment::resource_snapshot();
-        $labels = [
-            'elapsed'=>'Elapsed PHP time so far',
-            'memory'=>'Allocated PHP memory',
-            'peak'=>'Peak allocated PHP memory',
-            'queries'=>'WordPress database queries so far',
-            'object_cache'=>'Object cache',
-        ];
-        echo '<div class="nrg-system-list">';
-        foreach ($snapshot as $key=>$value) {
-            echo '<div><span>' . esc_html($labels[$key] ?? $key) . '</span><strong>' . esc_html($value) . '</strong></div>';
-        }
-        echo '</div><p class="nrg-footnote">Snapshot is collected only while an administrator opens this panel. It excludes cached public requests and cannot establish total server CPU usage, Redis ops or cache-hit ratio.</p>';
         self::card_close();
         self::card_open('Content Acceleration Engine', 'Opt-in private read models and separately approved public JSON delivery.');
         $snapshotReady = defined('NCG_SNAPSHOT_DIR') && SnapshotStorage::configured() !== null;

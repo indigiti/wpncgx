@@ -302,6 +302,11 @@ jobs:
         run: |
           set -euo pipefail
           WP="php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test"
+          # Earlier integration fixtures can modify site URLs. Restore the actual HTTP document root.
+          $WP option update siteurl 'http://localhost:8080'
+          $WP option update home 'http://localhost:8080'
+          $WP config set WP_HOME 'http://localhost:8080'
+          $WP config set WP_SITEURL 'http://localhost:8080'
           $WP option update permalink_structure ''
           $WP option update ncg_visual_metrics_enabled 1
           $WP eval '\NCG\VisualMetrics::collect();'

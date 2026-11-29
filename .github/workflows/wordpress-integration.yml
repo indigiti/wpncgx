@@ -287,6 +287,9 @@ jobs:
           $WP config set NCG_SNAPSHOT_DIR "$private_dir"
           trap '$WP config delete NCG_SNAPSHOT_DIR; rm -rf -- "$private_dir"' EXIT
           $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-snapshot-engine.php
+          $WP config set NCG_PUBLIC_SNAPSHOTS true --raw
+          trap '$WP config delete NCG_PUBLIC_SNAPSHOTS; $WP config delete NCG_SNAPSHOT_DIR; rm -rf -- "$private_dir"' EXIT
+          $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-public-delivery.php
       - name: Verify P3 worker and cron diagnostics are read-only
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-worker-diagnostics.php
       - name: Explain limits

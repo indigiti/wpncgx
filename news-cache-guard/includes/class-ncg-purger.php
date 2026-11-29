@@ -56,6 +56,7 @@ final class Purger {
         foreach (array_unique(array_filter($urls, 'is_string')) as $target) {
             LiteSpeed::purge_url($target);
         }
+        if (class_exists(SnapshotCacheAdapter::class, false)) SnapshotCacheAdapter::enqueue($urls);
         Counter::set_flag('regen_post_' . $postId, 'global', 180);
         Counter::stat('fresh_regeneration_permission');
     }

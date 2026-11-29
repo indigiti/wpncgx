@@ -30,6 +30,7 @@ final class Plugin {
         if (is_admin()) { EditorialAdmin::boot(); Dashboard::boot(); }
         $this->guard->boot();
         $this->purger->boot();
+        SnapshotEngine::boot();
         if (is_admin()) {
             $this->admin = new Admin();
             $this->admin->boot();
@@ -48,6 +49,7 @@ final class Plugin {
 
     public static function deactivate(): void {
         Editorial::deactivate();
+        SnapshotEngine::deactivate();
         // Preserve settings and cache-key rules on deactivation to avoid surprise cache fragmentation.
         // Use the admin Query Collapse toggle + Sync button before deactivation if you want the marker removed.
     }

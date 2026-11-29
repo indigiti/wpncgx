@@ -186,9 +186,13 @@ final class SnapshotEngine {
         if (!current_user_can('manage_options')) wp_die('Forbidden',403);
         check_admin_referer('ncg_snapshot_settings');
         $operation = isset($_POST['operation']) && is_string($_POST['operation']) ? $_POST['operation'] : '';
-        if ($operation === 'purge' || $operation === 'warm') {
-            if ($operation === 'purge') self::purge();
-            else self::warm();
+        if (in_array($operation,['purge','warm','public_refresh'],true)) {
+            if ($operation === 'purge' && !self::purge()) wp_die('Snapshot storage busy or unavailable.',503);
+            if ($operation === 'warm') self::warm();
+            if ($operation === 'public_refresh') {
+                PublicDelivery::schedule();
+                if (!PublicDelivery::refresh()) wp_die('Public snapshot producer disabled or unavailable.',503);
+            }
             wp_safe_redirect(Dashboard::url('cache'));
             exit;
         }

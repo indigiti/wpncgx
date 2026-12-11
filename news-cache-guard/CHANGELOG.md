@@ -1,3 +1,13 @@
+# v1.4.0-rc5 — Cache-first consolidation (testing)
+
+- Six primary navigation groups; existing deep links, settings and publishing controls preserved.
+- Default overview avoids aggregate audit queries; optional diagnostics have manual refresh by default.
+- Login history existence checks stop at the first match.
+- Detect known cache providers without changing their configurations. LiteSpeed request no-cache reuse remains explicit opt-in; other providers own their lookup policies.
+- Administrator-only exact-host legacy S3 media redirect generator and opt-in attachment/srcset URL correction; no live rule installation, bulk repair or database scan.
+- Disposable MariaDB archive-scale regression and cache probe improvements.
+- No new scanner, page-cache engine, global cache flush, or scheduled job. Cloudways live validation required.
+
 # v1.4.0-rc4 — Advanced resource efficiency (testing)
 
 - Further lazy loading, single editorial bootstrap settings read and batched read-only cache metrics.

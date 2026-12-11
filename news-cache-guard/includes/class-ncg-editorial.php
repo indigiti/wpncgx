@@ -261,8 +261,8 @@ final class Editorial {
         global $wpdb;
         $ip = self::ip();
         $table = self::table('events');
-        $before = (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE actor_id=%d AND action='login_success'", $user->ID));
-        $known = !$ip ? 1 : (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE actor_id=%d AND ip=%s AND action='login_success'", $user->ID, $ip));
+        $before = (int)$wpdb->get_var($wpdb->prepare("SELECT 1 FROM $table WHERE actor_id=%d AND action='login_success' LIMIT 1", $user->ID));
+        $known = !$ip ? 1 : (int)$wpdb->get_var($wpdb->prepare("SELECT 1 FROM $table WHERE actor_id=%d AND ip=%s AND action='login_success' LIMIT 1", $user->ID, $ip));
         self::record('login_success', 0, [], 'info', (int)$user->ID);
         if ($before > 0 && !$known && self::reviewer((int)$user->ID)) self::alarm('new_editor_login_ip', 0, ['user_id'=>$user->ID], (int)$user->ID);
     }

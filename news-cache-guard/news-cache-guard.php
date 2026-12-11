@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Newsroom Guard
- * Description: Newsroom publishing security, editorial approvals, audit intelligence, LiteSpeed caching and origin protection for WordPress.
- * Version: 1.4.0-rc4
+ * Description: Cache-first performance and protection for WordPress newsrooms, with optional editorial controls.
+ * Version: 1.4.0-rc5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: DCN
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('NCG_VERSION', '1.4.0-rc4');
+define('NCG_VERSION', '1.4.0-rc5');
 define('NCG_FILE', __FILE__);
 define('NCG_DIR', plugin_dir_path(__FILE__));
 define('NCG_URL', plugin_dir_url(__FILE__));

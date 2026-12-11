@@ -51,7 +51,7 @@ jobs:
           $WP core install --url=http://localhost:8080 --title="Editorial CI Staging" --admin_user=admin --admin_password=ci_password_do_not_reuse --admin_email=admin@example.invalid --skip-email
           $WP plugin activate news-cache-guard
           $WP option update ncg_editorial_settings '{"master":1,"audit":1,"security":1,"approvals":1,"lock":1,"lock_hours":4,"bypass_ids":"529","retention_days":180,"email_alerts":0}' --format=json
-      - name: Compare RC3 and RC4 on real WordPress HTTP requests
+      - name: Compare RC4 and RC5 on real WordPress HTTP requests
         run: python3 engineering/wp-http-benchmark.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -178,16 +178,18 @@ jobs:
             $_GET = ["page"=>"newsroom-guard","tab"=>"overview"];
             ob_start(); \NCG\Dashboard::render(); $html=ob_get_clean();
             if (strpos($html,"Newsroom Guard")===false ||
-                strpos($html,"Publishing activity")===false ||
-                strpos($html,"Module Manager")===false) {
+                strpos($html,"Systems at a glance")===false ||
+                strpos($html,"Settings &amp; Tools")===false ||
+                strpos($html,"ncgv-console")!==false ||
+                substr_count($html,"nrg-nav-link ")!==6) {
               WP_CLI::error("Overview dashboard did not render correctly.");
             }
-            foreach (["cache","bots","workers","approvals","audit","security","lock","reports","settings"] as $tab) {
+            foreach (["cache","bots","workers","approvals","audit","activity","security","lock","reports","settings","media","metrics"] as $tab) {
               $_GET=["page"=>"newsroom-guard","tab"=>$tab];
               ob_start(); \NCG\Dashboard::render(); $content=ob_get_clean();
               if (strpos($content,"nrg-shell")===false) WP_CLI::error("Failed dashboard tab: ".$tab);
             }
-            WP_CLI::success("All 10 live WordPress admin sections render.");
+            WP_CLI::success("All legacy tabs and six grouped navigation sections render.");
           '
       - name: Verify Bot and Worker modules OFF without affecting legacy configuration
         run: |
@@ -256,6 +258,8 @@ jobs:
           $WP option update ncg_module_switches '{"bot":1,"worker":1,"reports":1,"media_uploads":1,"category_creation":1,"featured_alt":1}' --format=json
           $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-media-policy.php
           $WP option update ncg_module_switches '{"bot":1,"worker":1,"reports":1,"media_uploads":0,"category_creation":0,"featured_alt":0}' --format=json
+      - name: Verify legacy media correction with real WordPress
+        run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-legacy-media.php
       - name: Persist upload format and size settings without enabling enforcement
         run: |
           php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval '
@@ -353,6 +357,15 @@ jobs:
             sleep 1
           done
           NCG_PLAYWRIGHT_MODULE=/tmp/ncg-browser/node_modules/playwright node news-cache-guard/tests/visual-browser.cjs
+      - name: Test 500,000 and 1,000,000 posts on disposable MariaDB
+        timeout-minutes: 12
+        run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-archive-scale.php
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: archive-scale-benchmark
+          path: /tmp/ncg-archive-scale.json
+          if-no-files-found: warn
       - name: Explain limits
         run: |
           echo "PASS: WordPress API integration on ephemeral MariaDB test site."

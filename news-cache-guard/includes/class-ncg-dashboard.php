@@ -23,7 +23,21 @@ final class Dashboard {
             'security'   => ['Security Intelligence', 'dashicons-warning'],
             'lock'       => ['Post Lock', 'dashicons-lock'],
             'reports'    => ['Reports', 'dashicons-chart-bar'],
-            'settings'   => ['Module Manager', 'dashicons-admin-generic'],
+            'settings'   => ['Settings & Tools', 'dashicons-admin-generic'],
+            'media'      => ['Media', 'dashicons-format-image'],
+            'metrics'    => ['Plugin diagnostics', 'dashicons-chart-bar'],
+        ];
+    }
+
+    /** Navigation groups preserve old tab URLs and settings. */
+    private static function groups(): array {
+        return [
+            'overview'=>['Overview','dashicons-dashboard',['overview']],
+            'cache'=>['Performance','dashicons-performance',['cache','workers']],
+            'bots'=>['Protection','dashicons-shield',['bots','security']],
+            'media'=>['Media','dashicons-format-image',['media']],
+            'approvals'=>['Editorial','dashicons-edit',['approvals','audit','activity','lock']],
+            'settings'=>['Settings & Tools','dashicons-admin-generic',['settings','reports','metrics']],
         ];
     }
 
@@ -36,6 +50,7 @@ final class Dashboard {
         add_action('admin_post_nrg_save_lock', [self::class, 'save_lock']);
         add_action('admin_post_nrg_save_advanced', [self::class, 'save_advanced']);
         add_action('admin_post_nrg_save_media_policy', [self::class, 'save_media_policy']);
+        add_action('admin_post_nrg_save_legacy_media', [self::class, 'save_legacy_media']);
         add_action('admin_post_nrg_export_events', [self::class, 'export_events']);
     }
 
@@ -135,11 +150,15 @@ final class Dashboard {
         $items = self::sections();
         echo '<div class="wrap nrg-app"><div class="nrg-shell">';
         echo '<aside class="nrg-sidebar" aria-label="Newsroom Guard navigation">';
-        echo '<a class="nrg-brand" href="' . esc_url(self::url()) . '"><span class="nrg-brand-mark">N</span><span><strong>Newsroom Guard</strong><small>Publishing operations</small></span></a>';
+        echo '<a class="nrg-brand" href="' . esc_url(self::url()) . '"><span class="nrg-brand-mark">N</span><span><strong>Newsroom Guard</strong><small>Cache-first protection</small></span></a>';
         echo '<div class="nrg-nav-label">WORKSPACE</div><nav class="nrg-nav">';
-        foreach ($items as $key=>$meta) {
-            echo '<a class="nrg-nav-link ' . ($key === $tab ? 'is-active' : '') . '" href="' . esc_url(self::url($key)) . '" ' .
-                ($key === $tab ? 'aria-current="page"' : '') . '><span class="dashicons ' . esc_attr($meta[1]) . '" aria-hidden="true"></span><span>' .
+        $group = 'overview';
+        foreach (self::groups() as $key=>$meta) {
+            if (in_array($tab,$meta[2],true)) $group=$key;
+        }
+        foreach (self::groups() as $key=>$meta) {
+            echo '<a class="nrg-nav-link ' . ($key === $group ? 'is-active' : '') . '" href="' . esc_url(self::url($key)) . '" ' .
+                ($key === $group ? 'aria-current="true"' : '') . '><span class="dashicons ' . esc_attr($meta[1]) . '" aria-hidden="true"></span><span>' .
                 esc_html($meta[0]) . '</span></a>';
         }
         echo '</nav><div class="nrg-sidebar-bottom"><span class="nrg-sidebar-dot"></span> Version ' .
@@ -168,12 +187,22 @@ final class Dashboard {
                 'github_saved'=>'GitHub update channel saved. Recheck releases to refresh WordPress update status.',
                 'github_checked'=>'WordPress GitHub release update check completed.',
                 'media_saved'=>'Media upload file types and size limit saved. The separate upload policy toggle is unchanged.',
+                'legacy_media_saved'=>'Legacy media hostname saved. Existing page caches must be refreshed through their owner.',
+                'legacy_media_invalid'=>'Enter a valid hostname and confirm that the destination has been verified, or leave it blank to turn correction off.',
                 'media_invalid'=>'Choose at least one supported file type and a valid limit from 1 to 20,480 KB.',
             ];
             if (isset($messages[$message])) self::note($messages[$message], $message === 'saved' || $message === 'module_saved' ? 'success' : 'warning');
         }
-        echo '<div class="nrg-title-block"><div class="nrg-eyebrow">NEWSROOM OPERATIONS</div><h1>' .
+        echo '<div class="nrg-title-block"><div class="nrg-eyebrow">CACHE-FIRST OPERATIONS</div><h1>' .
             esc_html($items[$tab][0]) . '</h1><p>' . esc_html(self::subheading($tab)) . '</p></div>';
+        $children=self::groups()[$group][2];
+        if (count($children)>1) {
+            echo '<nav class="nrg-subnav" aria-label="Section navigation">';
+            foreach ($children as $child) {
+                echo '<a class="nrg-small-btn '.($child===$tab?'is-active':'').'" href="'.esc_url(self::url($child)).'" '.($child===$tab?'aria-current="page"':'').'>'.esc_html($items[$child][0]).'</a>';
+            }
+            echo '</nav>';
+        }
         switch ($tab) {
             case 'overview': self::overview(); break;
             case 'cache': self::cache(); break;
@@ -186,6 +215,8 @@ final class Dashboard {
             case 'lock': self::lock(); break;
             case 'reports': self::reports(); break;
             case 'settings': self::settings(); break;
+            case 'media': self::media_policy(); self::legacy_media_rules(); break;
+            case 'metrics': self::visual_console(); break;
         }
         echo '<footer class="nrg-footer">Newsroom Guard · All activity data is sourced from this WordPress site. No sample metrics are displayed.</footer>';
         echo '</div></main></div></div>';
@@ -204,6 +235,8 @@ final class Dashboard {
             'lock'=>'Prevent unauthorized edits after publication without blocking necessary corrections.',
             'reports'=>'Export bounded, traceable event records for responsible review.',
             'settings'=>'Control each supported module without changing unrelated features.',
+            'media'=>'Upload policies and targeted legacy media URL protection.',
+            'metrics'=>'Optional plugin activity and exports. Refresh manually when needed.',
         ];
         return $copy[$tab] ?? '';
     }
@@ -221,43 +254,17 @@ final class Dashboard {
     }
 
     private static function overview(): void {
-        self::visual_console();
-        global $wpdb;
-        $ed = Editorial::settings();
-        $ready = self::tables_ready();
-        $pending = '—'; $alerts = '—'; $edits = '—';
-        if ($ready) {
-            $reviews = Editorial::table('reviews');
-            $events = Editorial::table('events');
-            $pending = number_format_i18n((int)$wpdb->get_var("SELECT COUNT(*) FROM $reviews WHERE status='pending'"));
-            $cutoff = gmdate('Y-m-d H:i:s', time()-7*DAY_IN_SECONDS);
-            $alerts = number_format_i18n((int)$wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM $events WHERE severity IN ('warning','critical') AND created_utc >= %s", $cutoff)));
-            $edits = number_format_i18n((int)$wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM $events WHERE created_utc >= %s", $cutoff)));
-        }
-        if (empty($ed['master'])) self::note('Editorial enforcement is OFF. Enable it only after passing your newsroom staging checks.', 'warning');
-        if (!Counter::available()) self::note('No persistent object cache detected; origin-rate counters and live rate limiting are unavailable.', 'warning');
-        echo '<div class="nrg-stats">';
-        self::stat('Pending approvals', $pending, $ready ? 'Current review backlog' : 'Editorial tables not installed');
-        self::stat('Recorded activity', $edits, 'Last 7 days (UTC)');
-        self::stat('Security events', $alerts, 'Last 7 days (UTC)', 'nrg-stat-accent');
-        self::stat('Origin requests', Counter::available() ? number_format_i18n(Counter::stat_value('origin_requests')) : 'N/A',
-            Counter::available() ? 'Today · persistent object-cache counters' : 'Persistent object cache unavailable');
-        echo '</div><div class="nrg-columns">';
-        self::card_open('Publishing activity', 'Verified audit events · last 14 days');
-        self::activity_chart($ready);
-        self::card_close();
-        self::card_open('Systems at a glance', 'Live configuration and integration signals');
+        self::note('Use the existing page cache for public articles. Newsroom Guard does not install another page cache or run full-content security scans.');
+        echo '<div class="nrg-columns">';
+        self::card_open('Systems at a glance','Configuration only; cache HITs must be verified at the provider.');
         self::system_rows();
-        self::card_close();
-        echo '</div><div class="nrg-columns">';
-        self::card_open('Latest editorial events', 'Most recent recorded site actions');
-        self::latest_events($ready);
         self::card_close();
         self::card_open('Quick actions', 'Go directly to the next operational task');
         echo '<div class="nrg-actions">';
         foreach ([
+            ['Check cache settings','cache','Prefer existing cached public content'],
+            ['Media URL protection','media','Repair malformed legacy image requests'],
+            ['Plugin diagnostics','metrics','Optional metrics and exports'],
             ['Review pending articles','approvals','Pending reviews and independent approval'],
             ['Inspect security events','security','Check recent high-risk activity'],
             ['Review module switches','settings','Enable or disable supported modules'],
@@ -276,7 +283,7 @@ final class Dashboard {
         }
         echo '<section class="ncgv-console" id="ncgv-console" aria-label="Plugin intelligence">';
         echo '<div class="ncgv-head"><div><span class="ncgv-kicker">OBSERVABILITY / NEWSROOM GUARD</span><h2>Plugin intelligence</h2><p>Newsroom Guard activity only. Optional history is sampled every 15 minutes.</p></div><span id="ncgv-status" role="status">Loading metrics…</span></div>';
-        echo '<div class="ncgv-controls"><label>History <select id="ncgv-period"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></label><button type="button" class="button" id="ncgv-refresh">Refresh</button><label><input type="checkbox" id="ncgv-auto" checked> Auto refresh</label>';
+        echo '<div class="ncgv-controls"><label>History <select id="ncgv-period"><option value="3600">1 hour</option><option value="86400" selected>24 hours</option><option value="604800">7 days</option></select></label><button type="button" class="button" id="ncgv-refresh">Refresh</button><label><input type="checkbox" id="ncgv-auto"> Auto refresh</label>';
         echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=csv'),'ncg_visual_export')).'">CSV</a>';
         echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=ncg_visual_export&format=json'),'ncg_visual_export')).'">JSON</a></div>';
         echo '<form class="ncgv-collector" method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="ncg_visual_settings">';
@@ -432,15 +439,17 @@ final class Dashboard {
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="section" value="cache">';
         self::checkbox('query_collapse','Normalize tracking query keys',!!$s['query_collapse'],'Keep protected and content-changing keys in cache identity.');
-        self::checkbox('ignore_request_no_cache','Advanced: reuse eligible cached responses',!!$s['ignore_request_no_cache'],'Affects hard refresh for all clients; verify privacy and purges on staging.');
+        self::checkbox('ignore_request_no_cache','Reuse eligible cached responses even on client no-cache requests',!!$s['ignore_request_no_cache'],'Affects hard refresh for all clients; verify privacy and purges on staging.');
         self::checkbox('purge_home','Purge home page on article updates',!!$s['purge_home']);
         self::checkbox('purge_categories','Purge related categories',!!$s['purge_categories']);
         self::checkbox('purge_feeds','Purge feeds',!!$s['purge_feeds']);
         self::checkbox('purge_sitemap','Purge sitemaps',!!$s['purge_sitemap']);
         self::action_form('nrg_save_core');echo '</form>';self::card_close();echo '</div>';
+        echo '<details class="nrg-panel"><summary>Advanced resource and database tools</summary>';
         self::warm_profile();
         self::autoload_audit();
         self::autoload_policy();
+        echo '</details>';
         self::note('Check the generated .htaccess block and Cloudflare behaviour after every cache-rule change.', 'warning');
     }
 
@@ -713,7 +722,8 @@ final class Dashboard {
 
     private static function reports(): void {
         if (!Modules::on('reports')) {self::note('Reports module is OFF. Enable it from Module Manager. Existing audit evidence is preserved.','warning');return;}
-        self::report_summary();
+        if (isset($_GET['summary']) && $_GET['summary']==='1') self::report_summary();
+        else echo '<p><a class="nrg-small-btn" href="'.esc_url(self::url('reports',['summary'=>'1'])).'">Load 30-day activity summary</a> (optional database report)</p>';
         self::card_open('Export editorial evidence','Maximum 5,000 latest matching events per export; UTC timestamps; administrator-only');
         if (!self::tables_ready()) self::note('No editorial audit table is available.', 'warning');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="nrg-export-form">';
@@ -976,6 +986,51 @@ final class Dashboard {
         self::card_close();
     }
 
+    private static function legacy_media_rules(): void {
+        self::card_open('Broken external image URLs','Generate a temporary redirect for one approved media host. No database scan or automatic server change.');
+        $configured=(string)Settings::get('legacy_media_host','');
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="nrg_save_legacy_media">';
+        wp_nonce_field('nrg_save_legacy_media');
+        echo '<label>Approved image hostname <input type="text" name="host" maxlength="253" value="'.esc_attr($configured).'" placeholder="media.example.com"></label>';
+        echo '<p>Leave blank to disable. Corrects only matching malformed attachment URLs and responsive image URLs as they are used. No historical content or attachment metadata is rewritten.</p>';
+        echo '<label><input type="checkbox" name="verified" value="1"> I verified that corrected HTTPS image URLs work on this host.</label>';
+        submit_button('Save media correction','secondary');
+        echo '</form><hr>';
+        echo '<form method="post"><label>Hostname for redirect rule preview <input type="text" name="ncg_media_host" maxlength="253" value="'.esc_attr($configured).'" placeholder="media.example.com"></label>';
+        wp_nonce_field('ncg_media_rules','ncg_media_nonce');
+        submit_button('Generate redirect rule','secondary');
+        echo '</form>';
+        if (($_SERVER['REQUEST_METHOD']??'')==='POST' && isset($_POST['ncg_media_host'])) {
+            $nonce=$_POST['ncg_media_nonce']??'';
+            $host=$_POST['ncg_media_host'];
+            if (!is_string($nonce)||!wp_verify_nonce(wp_unslash($nonce),'ncg_media_rules')||!is_string($host)) {
+                self::note('Invalid request.','warning');
+            } else {
+                $rule=LegacyMedia::apache_rule(wp_unslash($host));
+                if ($rule==='') self::note('Enter an exact public DNS hostname, without a scheme or path.','warning');
+                else {
+                    echo '<p>Verify that corrected HTTPS objects return actual images, then test this rule before the WordPress rewrite block on staging. Ask your hosting provider to apply the equivalent at Nginx or CDN level when possible.</p><pre style="white-space:pre-wrap">'.esc_html($rule).'</pre>';
+                    echo '<p>Only the observed uploads/https path, full directory and UUID image filenames match. No arbitrary redirect or remote fetch. Use 302 during verification.</p>';
+                }
+            }
+        }
+        self::card_close();
+    }
+
+    public static function save_legacy_media(): void {
+        if (!current_user_can('manage_options')) wp_die('Forbidden',403);
+        check_admin_referer('nrg_save_legacy_media');
+        $raw=$_POST['host']??null;
+        if (!is_string($raw)) self::redirect('media','legacy_media_invalid');
+        $host=strtolower(trim(wp_unslash($raw)));
+        if ($host!=='' && (!LegacyMedia::valid_host($host) || empty($_POST['verified'])))
+            self::redirect('media','legacy_media_invalid');
+        $values=Settings::get_all();
+        $values['legacy_media_host']=$host;
+        update_option(Settings::OPTION,Settings::sanitize($values),false);
+        self::redirect('media','legacy_media_saved');
+    }
+
     private static function media_policy(): void {
         $config=MediaPolicy::settings();
         echo '<p><a class="nrg-text-link" href="' . esc_url(self::url('settings')) .
@@ -1029,7 +1084,7 @@ final class Dashboard {
             'max_kb'=>(int)$max,
             'types'=>$types,
         ]),false);
-        self::redirect('settings','media_saved',['panel'=>'media']);
+        self::redirect('media','media_saved');
     }
 
     private static function settings(): void {
@@ -1042,7 +1097,7 @@ final class Dashboard {
             return;
         }
         if (isset($_GET['panel']) && sanitize_key(wp_unslash($_GET['panel'])) === 'media') {
-            self::media_policy();
+            self::media_policy(); self::legacy_media_rules();
             return;
         }
         $e=Editorial::settings();
@@ -1050,6 +1105,7 @@ final class Dashboard {
         self::card_open('Module Manager','Changes are saved server-side; each supported module executes only when enabled');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="switch" value="all">';
+        echo '<h3>Protection and performance</h3>';
         self::checkbox('bot','Bot Protection',Modules::on('bot'),'Ordinary WordPress request limits; independently installed MU Search Guard is not affected.');
         self::checkbox('worker','Worker Guard',Modules::on('worker'),'Action Scheduler and sitemap caps; default ON for existing installs.');
         self::checkbox('reports','Reports and CSV exports',Modules::on('reports'),'Administrator-only reporting, no public-page cost.');
@@ -1058,13 +1114,14 @@ final class Dashboard {
         self::checkbox('media_uploads','Restrict uploaded file types and size',Modules::on('media_uploads'),
             'Uses the configured allowlist and maximum size for WordPress uploads and sideloads. OFF by default; does not modify existing media.');
         echo '<p class="nrg-footnote">Current upload policy: ' . esc_html(MediaPolicy::error_message()) . '</p>';
-        echo '<a class="nrg-text-link" href="' . esc_url(self::url('settings',['panel'=>'media'])) . '">Configure file types & maximum size →</a>';
+        echo '<a class="nrg-text-link" href="' . esc_url(self::url('media')) . '">Configure file types & maximum size →</a>';
         self::checkbox('category_creation','Administrators alone can create categories',Modules::on('category_creation'),
             'Prevents new WordPress categories through standard APIs without removing Editor role capabilities. Existing categories can still be assigned.');
         self::checkbox('post_history','Track Post History and Editorial Activity',Modules::on('post_history'),
             'Independent staff attribution for articles; does not enable editorial approvals or locking, and does not change public bylines.');
         self::checkbox('featured_alt','Auto-fill empty featured-image alt text',Modules::on('featured_alt'),
             'Uses the article title only when the shared image attachment has no alt text and the editor can edit the attachment. Existing alt text is never overwritten.');
+        echo '<div class="nrg-divider"></div><h3>Editorial</h3>';
         self::checkbox('master','Editorial master',!empty($e['master']),'OFF by default. Enables the selected editorial rules below.');
         self::checkbox('audit','Publishing Audit',!empty($e['audit']),'Records publication changes in dedicated tables.');
         self::checkbox('security','Security Intelligence',!empty($e['security']),'Requires Editorial Master and Publishing Audit to record alerts.');
@@ -1073,13 +1130,13 @@ final class Dashboard {
         echo '<label class="nrg-confirm"><input type="checkbox" name="confirm_enforcement" value="1"><span>I have validated editorial enforcement on staging and understand that enabling it changes publishing permissions.</span></label>';
         self::action_form('nrg_save_modules','Save module configuration');
         echo '</form>';self::card_close();
-        self::card_open('Configuration status', 'Core systems and future modules');
+        self::card_open('Configuration status', 'Current configuration');
         self::system_rows();
         echo '<div class="nrg-divider"></div><h3>Cache & Performance</h3><p>LiteSpeed keeps its own cache controls. Change this plugin’s query and purge controls in the Cache tab.</p>';
         echo '<a class="nrg-text-link" href="' . esc_url(self::url('cache')) . '">Open cache controls →</a>';
         echo '<div class="nrg-divider"></div><h3>GitHub Release Updates</h3><p>Choose Stable or Testing releases; inspect the latest version and check for updates using native WordPress plugin updates.</p>';
         echo '<a class="nrg-text-link" href="' . esc_url(self::url('settings',['panel'=>'updates'])) . '">Manage GitHub updates →</a>';
-        echo '<div class="nrg-divider"></div><h3>AI Intelligence</h3><p>Not implemented. No pretend AI switch is shown.</p>';
+
         echo '<div class="nrg-divider"></div><h3>Advanced origin rules</h3>';
         echo '<p>Existing CIDR rules, proxy trust, XML-RPC and diagnostic tools are preserved.</p>';
         echo '<a class="nrg-text-link" href="' . esc_url(self::url('settings', ['panel'=>'advanced'])) . '">Open advanced controls →</a>';

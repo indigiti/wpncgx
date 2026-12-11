@@ -43,7 +43,7 @@ final class VisualMetrics {
             if (!wp_next_scheduled(self::EVENT)) wp_schedule_event(time()+30,'ncg_visual_15m',self::EVENT);
             self::collect();
         } else self::stop();
-        wp_safe_redirect(Dashboard::url('overview'));exit;
+        wp_safe_redirect(Dashboard::url('metrics'));exit;
     }
     public static function normalize(array $raw): array {return VisualSchema::normalize($raw);}
     public static function history(): array {return VisualHistory::history();}

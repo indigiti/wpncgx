@@ -85,17 +85,24 @@ final class CacheEnvironment {
         // verified by looking at a WordPress plugin list or PHP response.
         $active = (array)get_option('active_plugins', []);
         $breeze = in_array('breeze/breeze.php', $active, true);
+        $network=[];
         if (function_exists('is_multisite') && is_multisite()) {
             $network = (array)get_site_option('active_sitewide_plugins', []);
             $breeze = $breeze || array_key_exists('breeze/breeze.php', $network);
         }
 
+        $providers = ['wp-rocket/wp-rocket.php'=>'WP Rocket','wp-super-cache/wp-cache.php'=>'WP Super Cache','w3-total-cache/w3-total-cache.php'=>'W3 Total Cache','flying-press/flying-press.php'=>'FlyingPress'];
+        $other=[];
+        foreach ($providers as $file=>$label) {
+            if (in_array($file,$active,true)||isset($network[$file])) $other[]=$label;
+        }
         $litespeed = LiteSpeed::detected();
         return [
             'origin' => $origin,
+            'other' => $other ? implode(', ',$other).' — detected only; provider owns caching' : 'No additional known page-cache plugin listed',
             'integration' => $litespeed && $breeze ? 'LiteSpeed and Breeze signals detected — verify which plugin owns page caching'
                 : ($litespeed ? 'LiteSpeed integration detected'
-                    : ($breeze ? 'Breeze detected — Breeze owns its cache settings and purges' : 'No supported page-cache plugin detected')),
+                    : ($breeze ? 'Breeze detected — Breeze owns its cache settings and purges' : ($other ? 'Other cache provider detected — no automatic integration' : 'No supported page-cache plugin detected'))),
             'litespeed' => $litespeed
                 ? 'LiteSpeed integration signal detected (HIT not verified)'
                 : 'LiteSpeed integration not detected',

@@ -37,6 +37,7 @@ run_test news-cache-guard/tests/dashboard.php
 run_test news-cache-guard/tests/navigation.php
 run_test news-cache-guard/tests/branding.php
 run_test news-cache-guard/tests/media-policy.php
+run_test news-cache-guard/tests/legacy-media.php
 run_test news-cache-guard/tests/github-updates.php
 run_test news-cache-guard/tests/performance.php
 run_test news-cache-guard/tests/autoload-audit.php

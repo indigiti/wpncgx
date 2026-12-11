@@ -1,3 +1,9 @@
+# v1.4.0-rc3 — Resource efficiency foundation (testing)
+
+- Lazy-load eight class files; preserve operational hook registration.
+- Port read-only administrator-triggered autoload audit from PR #14.
+- Add development-only architecture and benchmark tools. No live performance claim.
+
 # v1.4.0-rc2 — Plugin-only intelligence (testing)
 
 - Remove server-wide metrics, global DB and Redis diagnostics and host ingestion from the dashboard and collector.

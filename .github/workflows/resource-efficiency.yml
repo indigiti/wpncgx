@@ -1,0 +1,84 @@
+name: Resource efficiency lab
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bootstrap-and-hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Compare against source baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir -p engineering-reports
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then BASE_SHA=000f165fe2daa089f86244480e349db4bf70a51d; fi
+          git worktree add --detach /tmp/ncg-baseline "$BASE_SHA"
+          python3 engineering/compare-bootstrap.py /tmp/ncg-baseline/news-cache-guard/news-cache-guard.php news-cache-guard/news-cache-guard.php | tee engineering-reports/bootstrap.json
+          php engineering/hook-inventory.php news-cache-guard > engineering-reports/hooks.json
+          git worktree remove /tmp/ncg-baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resource-efficiency-report
+          path: engineering-reports/
+  architecture-advisory:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Local code graph (no semantic backend)
+        run: |
+          python -m pip install 'graphifyy==0.9.129'
+          graphify extract news-cache-guard --code-only
+          graphify cluster-only news-cache-guard
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code-architecture
+          path: |
+            graphify-out/
+            news-cache-guard/graphify-out/
+          if-no-files-found: error
+  static-analysis-advisory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Install development-only tools
+        working-directory: engineering
+        run: composer install --no-interaction --prefer-dist
+      - name: PHPStan
+        working-directory: engineering
+        run: vendor/bin/phpstan analyse -c phpstan.neon --no-progress
+      - name: WordPress coding standards (existing debt, advisory)
+        if: always()
+        continue-on-error: true
+        working-directory: engineering
+        run: |
+          mkdir -p ../engineering-reports
+          vendor/bin/phpcs --standard=WordPress --report=json --report-file=../engineering-reports/wpcs.json ../news-cache-guard/includes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coding-standards-report
+          path: engineering-reports/wpcs.json
+          if-no-files-found: warn

@@ -18,7 +18,7 @@ final class PublicDelivery {
     public static function boot(): void {
         if (!defined('NCG_PUBLIC_SNAPSHOTS') || NCG_PUBLIC_SNAPSHOTS !== true) return;
         add_filter('cron_schedules', [self::class,'interval']);
-        add_action(self::REFRESH,[self::class,'refresh']);
+        add_action(self::REFRESH,[self::class,'refresh_scheduled']);
         add_filter('wp_insert_post_data',[self::class,'before_insert'],1,2);
         add_action('before_delete_post',[self::class,'before_delete'],1,2);
         add_action('publish_future_post',[self::class,'before_id'],1,1);
@@ -83,6 +83,9 @@ final class PublicDelivery {
     }
 
     /** Worker: one bounded public dataset, explicit per-post export approval. */
+    /** WordPress actions discard return values; preserve bool for direct consumers. */
+    public static function refresh_scheduled(): void { self::refresh(); }
+
     public static function refresh(): bool {
         $bundle=self::configured();
         if (!$bundle) return false;

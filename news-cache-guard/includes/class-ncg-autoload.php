@@ -1,0 +1,18 @@
+<?php
+declare(strict_types=1);
+namespace NCG;
+if (!defined('ABSPATH')) exit;
+spl_autoload_register(static function (string $class): void {
+    static $map = [
+        'ncg\\admin' => 'class-ncg-admin.php',
+        'ncg\\dashboard' => 'class-ncg-dashboard.php',
+        'ncg\\editorialadmin' => 'class-ncg-editorial-admin.php',
+        'ncg\\editorialhardening' => 'class-ncg-editorial-hardening.php',
+        'ncg\\editorialworkflow' => 'class-ncg-editorial-workflow.php',
+        'ncg\\snapshotstorage' => 'class-ncg-snapshot-storage.php',
+        'ncg\\publicbundle' => 'class-ncg-public-bundle.php',
+        'ncg\\cacheenvironment' => 'class-ncg-cache-environment.php',
+    ];
+    $key = strtolower($class);
+    if (isset($map[$key])) require_once __DIR__ . '/' . $map[$key];
+});

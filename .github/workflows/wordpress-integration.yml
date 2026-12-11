@@ -192,8 +192,10 @@ jobs:
             $admin=get_user_by("login","admin");
             wp_set_current_user($admin->ID);
             $_SERVER["REQUEST_METHOD"]="GET";
-            $intercept=function($url,$status){throw new \RuntimeException($url);};
-            add_filter("wp_redirect",$intercept,9999,2);
+            class NcgTestRedirect extends \RuntimeException {}
+            $intercept=function($url,$status){if ($status!==302) throw new \LogicException("Unexpected redirect status"); throw new NcgTestRedirect((string)$url);};
+            // WP-CLI deliberately returns false from its own redirect filter. Capture before it.
+            add_filter("wp_redirect",$intercept,PHP_INT_MIN,2);
             foreach ([
               ["news-cache-guard","tab=settings","panel=advanced"],
               ["newsroom-modules","tab=settings","page=newsroom-guard"]
@@ -202,14 +204,14 @@ jobs:
               try {
                 \NCG\Dashboard::redirect_legacy_pages();
                 WP_CLI::error("Legacy page was not redirected: ".$expect[0]);
-              } catch (\RuntimeException $e) {
+              } catch (NcgTestRedirect $e) {
                 if (strpos($e->getMessage(),$expect[1])===false ||
                     strpos($e->getMessage(),$expect[2])===false) {
                   WP_CLI::error("Legacy page redirected to wrong destination: ".$e->getMessage());
                 }
               }
             }
-            remove_filter("wp_redirect",$intercept,9999);
+            remove_filter("wp_redirect",$intercept,PHP_INT_MIN);
             $_GET=["page"=>"newsroom-guard","tab"=>"settings","panel"=>"advanced"];
             ob_start();\NCG\Dashboard::render();$html=ob_get_clean();
             foreach (["Trusted client identity", "CIDR policy overrides",

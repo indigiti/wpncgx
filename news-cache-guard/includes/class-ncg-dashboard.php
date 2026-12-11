@@ -232,6 +232,8 @@ final class Dashboard {
             'lock'=>'Prevent unauthorized edits after publication without blocking necessary corrections.',
             'reports'=>'Export bounded, traceable event records for responsible review.',
             'settings'=>'Control each supported module without changing unrelated features.',
+            'media'=>'Upload policies and targeted legacy media URL protection.',
+            'metrics'=>'Optional plugin activity and exports. Refresh manually when needed.',
         ];
         return $copy[$tab] ?? '';
     }
@@ -440,9 +442,11 @@ final class Dashboard {
         self::checkbox('purge_feeds','Purge feeds',!!$s['purge_feeds']);
         self::checkbox('purge_sitemap','Purge sitemaps',!!$s['purge_sitemap']);
         self::action_form('nrg_save_core');echo '</form>';self::card_close();echo '</div>';
+        echo '<details class="nrg-panel"><summary>Advanced resource and database tools</summary>';
         self::warm_profile();
         self::autoload_audit();
         self::autoload_policy();
+        echo '</details>';
         self::note('Check the generated .htaccess block and Cloudflare behaviour after every cache-rule change.', 'warning');
     }
 
@@ -1054,7 +1058,7 @@ final class Dashboard {
             'max_kb'=>(int)$max,
             'types'=>$types,
         ]),false);
-        self::redirect('settings','media_saved',['panel'=>'media']);
+        self::redirect('media','media_saved');
     }
 
     private static function settings(): void {
@@ -1067,7 +1071,7 @@ final class Dashboard {
             return;
         }
         if (isset($_GET['panel']) && sanitize_key(wp_unslash($_GET['panel'])) === 'media') {
-            self::media_policy();
+            self::media_policy(); self::legacy_media_rules();
             return;
         }
         $e=Editorial::settings();
@@ -1083,7 +1087,7 @@ final class Dashboard {
         self::checkbox('media_uploads','Restrict uploaded file types and size',Modules::on('media_uploads'),
             'Uses the configured allowlist and maximum size for WordPress uploads and sideloads. OFF by default; does not modify existing media.');
         echo '<p class="nrg-footnote">Current upload policy: ' . esc_html(MediaPolicy::error_message()) . '</p>';
-        echo '<a class="nrg-text-link" href="' . esc_url(self::url('settings',['panel'=>'media'])) . '">Configure file types & maximum size →</a>';
+        echo '<a class="nrg-text-link" href="' . esc_url(self::url('media')) . '">Configure file types & maximum size →</a>';
         self::checkbox('category_creation','Administrators alone can create categories',Modules::on('category_creation'),
             'Prevents new WordPress categories through standard APIs without removing Editor role capabilities. Existing categories can still be assigned.');
         self::checkbox('post_history','Track Post History and Editorial Activity',Modules::on('post_history'),

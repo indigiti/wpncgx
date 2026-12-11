@@ -19,7 +19,7 @@ search_url="${2:-}"
 header=$(mktemp)
 trap 'rm -f "$header"' EXIT
 probe() {
-  local name="$1" url="$2" result lsc cf qcache
+  local name="$1" url="$2" result lsc cf qcache varnish age
   shift 2
   : > "$header"
   result=$(curl --silent --show-error --location --max-redirs 2 --max-time 12 --retry 0 \
@@ -29,8 +29,10 @@ probe() {
   lsc=$(awk '{l=tolower($0);if(l ~ /^x-litespeed-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
   cf=$(awk '{l=tolower($0);if(l ~ /^cf-cache-status:/) v=$0}END{print v}' "$header" | tr -d '\r')
   qcache=$(awk '{l=tolower($0);if(l ~ /^x-qc-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
-  printf '%s %s | %s | %s | %s\n' "$name" "$result" "${lsc:-litespeed=not-visible}" "${cf:-cloudflare=not-visible}" "${qcache:-quic=not-visible}"
-  if [[ "$name" == search && ( "${lsc,,}" == *hit* || "${cf,,}" == *hit* || "${qcache,,}" == *hit* ) ]]; then
+  varnish=$(awk '{l=tolower($0);if(l ~ /^x-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
+  age=$(awk '{l=tolower($0);if(l ~ /^age:/) v=$0}END{print v}' "$header" | tr -d '\r')
+  printf '%s %s | %s | %s | %s | %s | %s\n' "$name" "$result" "${lsc:-litespeed=not-visible}" "${cf:-cloudflare=not-visible}" "${qcache:-quic=not-visible}" "${varnish:-x-cache=not-visible}" "${age:-age=not-visible}"
+  if [[ "$name" == search && ( "${lsc,,}" == *hit* || "${cf,,}" == *hit* || "${qcache,,}" == *hit* || "${varnish,,}" == *hit* ) ]]; then
     echo 'FAIL: search response appears publicly cached. Inspect LSCache/Cloudflare bypass configuration.' >&2
     return 1
   fi
@@ -40,9 +42,9 @@ probe article-1 "$article"
 sleep 1
 probe article-2 "$article"
 sleep 1
-probe article-revalidate "$article" --header 'Cache-Control: no-cache' --header 'Pragma: no-cache'
+probe article-revalidate "$article" --user-agent 'NCG-Cache-Verification-Crawler/1.0' --header 'Cache-Control: no-cache' --header 'Pragma: no-cache'
 sleep 1
 probe article-3 "$article"
 if [[ -n "$search_url" ]]; then probe search "$search_url"; fi
-echo 'Review: revalidate should be HIT only after the cache is populated and CacheIgnoreCacheControl is supported/enabled. A Cloudflare HIT does not prove an origin LiteSpeed HIT.'
+echo 'Review the final cache provider headers for HIT on warmed public URLs including the synthetic crawler no-cache request. Missing headers or Age alone are inconclusive. A Cloudflare HIT does not prove an origin HIT.'
 echo 'Ensure admin, search, previews and personalized paths are still uncached.'

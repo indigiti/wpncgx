@@ -1,0 +1,11 @@
+# Cache-first operating guide (RC5)
+
+Use one existing HTML page-cache owner. Breeze and Varnish are the normal Cloudways stack; LiteSpeed controls are only applied inside the LiteSpeed marker. Other provider detection is advisory. Redis object caching does not replace full-page caching. Never force cache for private, logged-in, preview, password-protected, non-GET, personalized or authenticated API traffic.
+
+The LiteSpeed client no-cache reuse switch is explicit opt-in and applies to all clients within that directory, not just crawlers. For Breeze/Varnish and Cloudflare, ask the host to confirm supported request-header and lookup policy; Newsroom Guard does not override them in PHP. Verify a warmed public URL, crawler request with no-cache headers, corrections, unpublish, feeds, sitemaps, previews and private sessions on staging. Use the development-only tools/cache-probe.sh from the repository for a low-volume probe; not included in the ZIP.
+
+Media > Broken external image URLs generates a temporary Apache/LiteSpeed rule for a specifically approved DNS hostname and observed UUID image paths. Verify corrected image objects before applying; no automatic .htaccess mutation or database repair. Ask Cloudways to apply early Nginx/CDN handling. Audit the responsible importer/attachment metadata separately.
+
+No new background scanner, full-table content search, SQL monitoring or automatic index changes. Identify the external security scanner via Cloudways query/stack evidence; use vendor-supported controls. Existing editorial policies and optional historical metrics remain unchanged. Diagnostics are not server resource monitoring and the overview does not fetch them.
+
+CI archive-scale fixtures are synthetic and disposable; not a production workload forecast. Live Cloudways verification and provider cache acceptance remain mandatory before a stable release.

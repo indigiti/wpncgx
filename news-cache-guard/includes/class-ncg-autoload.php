@@ -4,6 +4,7 @@ namespace NCG;
 if (!defined('ABSPATH')) exit;
 spl_autoload_register(static function (string $class): void {
     static $map = [
+        'ncg\\resourcebudget' => 'class-ncg-resource-budget.php',
         'ncg\\admin' => 'class-ncg-admin.php',
         'ncg\\dashboard' => 'class-ncg-dashboard.php',
         'ncg\\editorialadmin' => 'class-ncg-editorial-admin.php',

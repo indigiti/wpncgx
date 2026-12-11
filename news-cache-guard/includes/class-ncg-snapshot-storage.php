@@ -85,6 +85,16 @@ final class SnapshotStorage {
         });
     }
 
+    /** Coalesce identical writes under the existing nonblocking writer lock. */
+    public function write_if_missing(string $key,string $revision,array $data,int $ttl): bool {
+        return $this->locked(function () use ($key,$revision,$data,$ttl): bool {
+            if ($this->read($key,$revision,$ttl)===$data) return true;
+            return $this->replace($this->path($key),[
+                'schema'=>1,'key'=>$key,'revision'=>$revision,'created'=>time(),'data'=>$data,
+            ]);
+        });
+    }
+
     public function remove(string $key): bool {
         return $this->locked(function () use ($key): bool {
             $path = $this->path($key);

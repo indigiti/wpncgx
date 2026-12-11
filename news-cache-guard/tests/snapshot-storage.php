@@ -23,9 +23,14 @@ try {
     file_put_contents($path,'{broken');
     snap_assert($s->read('a','r',30)===null,'corruption miss');
     snap_assert($s->write('a','r',['ok'=>true]),'regenerate corrupt record');
+    snap_assert($s->write_if_missing('a','r',['ok'=>true],30),'identical regeneration coalesced');
+    $raw=file_get_contents($path);
+    snap_assert($s->write_if_missing('a','r',['ok'=>true],30) && file_get_contents($path)===$raw,'identical record unchanged');
+    snap_assert($s->write_if_missing('a','r',['ok'=>false],30) && $s->read('a','r',30)===['ok'=>false],'same revision changed data replaced');
     $fp=fopen($site.'/lock','c');
     flock($fp,LOCK_EX);
     snap_assert(!$s->write('a','r',[]),'contention returns miss instead of blocking');
+    snap_assert(!$s->write_if_missing('a','r',[],30),'coalescing lock never blocks');
     fclose($fp);
     $GLOBALS['blog']=2;
     $other=\NCG\SnapshotStorage::configured();

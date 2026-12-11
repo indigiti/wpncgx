@@ -40,6 +40,24 @@ try {
     wp_delete_post($id,true);
     ncg_snap_assert(Engine::article($id)===null,'deleted article');
     $id=0;
+    update_option(\NCG\ResourceBudget::OPTION,'conservative',false);
+    $extra=[];
+    try {
+        for($i=0;$i<8;$i++) {
+            $new=wp_insert_post(['post_title'=>'Warm fixture '.$i,'post_content'=>'fixture','post_status'=>'publish'],true);
+            ncg_snap_assert(!is_wp_error($new)&&$new>0,'warm fixture created');$extra[]=$new;
+        }
+        Engine::invalidate(); Engine::warm();
+        $state=get_option(Engine::PROGRESS,[]);
+        ncg_snap_assert(is_array($state)&&($state['next']??0)===5,'bounded warm checkpoint');
+        ncg_snap_assert(Engine::diagnostics()['pending'],'partial generation pending');
+        $previous=$state['revision'];
+        Engine::invalidate(); Engine::reconcile();
+        $state=get_option(Engine::PROGRESS,[]);
+        ncg_snap_assert(($state['revision']??'')!==$previous,'new revision discards stale checkpoint');
+        for($i=0;$i<5&&Engine::diagnostics()['pending'];$i++) Engine::reconcile();
+        ncg_snap_assert(!Engine::diagnostics()['pending']&&!get_option(Engine::PROGRESS,false),'generation resumed and completed');
+    } finally {foreach($extra as $new) wp_delete_post($new,true);delete_option(\NCG\ResourceBudget::OPTION);}
     Engine::warm();
     ncg_snap_assert(Engine::purge(),'clear slots');
     ncg_snap_assert(Engine::diagnostics()['records']===0,'empty after purge');

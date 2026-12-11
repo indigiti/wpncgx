@@ -10,6 +10,7 @@ final class SnapshotEngine {
     public const WARM = 'ncg_snapshot_warm';
     public const RECONCILE = 'ncg_snapshot_reconcile';
     public const APPLIED = 'ncg_snapshot_applied';
+    public const PROGRESS = 'ncg_snapshot_warm_progress';
     public const LIST_TTL = 30;
     private static bool $booted = false;
 
@@ -21,7 +22,7 @@ final class SnapshotEngine {
         if (self::$booted) return;
         self::$booted = true;
         add_action('admin_post_ncg_snapshot_settings', [self::class, 'save_settings']);
-        add_action(self::WARM, [self::class, 'warm']);
+        add_action(self::WARM, [self::class, 'scheduled_warm']);
         add_action(self::RECONCILE, [self::class, 'reconcile']);
         add_filter('cron_schedules', static function(array $s): array {
             $s['ncg_snapshot_minute']=['interval'=>60,'display'=>'NCG snapshot retry'];
@@ -100,7 +101,7 @@ final class SnapshotEngine {
         $revision = self::revision($data);
         $hit = $store->read($key, $revision, 86400);
         if ($hit !== null && $hit === $data) return $hit;
-        $store->write($key, $revision, $data);
+        $store->write_if_missing($key, $revision, $data, 86400);
         return $data;
     }
 
@@ -128,7 +129,7 @@ final class SnapshotEngine {
             }
         }
         $ids = self::ids(get_posts($args));
-        if ($store && $revision !== '') $store->write($key,$revision,$ids);
+        if ($store && $revision !== '') $store->write_if_missing($key,$revision,$ids,self::LIST_TTL);
         return $ids;
     }
 
@@ -138,14 +139,12 @@ final class SnapshotEngine {
         return array_values(array_unique($ids));
     }
 
-    /** Persistent generation ledger: retries a missed/failed coalesced job. */
-    public static function reconcile(): void {
-        if (!self::enabled()) return;
-        if (get_option(self::APPLIED,'') !== get_option(self::REVISION,'')) self::warm();
-    }
+    /** Retry unfinished generation; duplicate scheduled warm skips completed work. */
+    public static function reconcile(): void { self::scheduled_warm(); }
+    public static function scheduled_warm(): void { self::warm(false); }
 
-    /** Single coalesced bounded job. Never loops through the full archive. */
-    public static function warm(): void {
+    /** Bounded single-worker warm with revision-scoped checkpoint. */
+    public static function warm(bool $force=true): void {
         $store=self::storage();
         if (!$store) return;
         $path=$store->directory().'/warm.lock';
@@ -154,14 +153,48 @@ final class SnapshotEngine {
         if (!$fp) return;
         try {
             if (!flock($fp,LOCK_EX|LOCK_NB)) return;
+            if (!self::enabled()) return;
             if (!get_option(self::REVISION,'')) update_option(self::REVISION,wp_generate_uuid4(),false);
             $revision=(string)get_option(self::REVISION,'');
-            $ids=self::latest(20);
-            foreach ($ids as $id) {
-                $data=self::article($id);
-                if (!$data || $store->read('article:'.$id,self::revision($data),86400)!==$data) return;
+            if ($revision==='' || (!$force && get_option(self::APPLIED,'')===$revision)) return;
+            $budget=ResourceBudget::for_warm();
+            if (!$budget->allows()) return;
+            $state=get_option(self::PROGRESS,[]);
+            $valid=is_array($state)&&($state['revision']??null)===$revision
+                && is_array($state['ids']??null)&&count($state['ids'])<=20
+                && array_values($state['ids'])===$state['ids']
+                && count(array_filter($state['ids'],static function($id): bool {return is_int($id)&&$id>0;}))===count($state['ids'])
+                && is_int($state['next']??null)&&$state['next']>=0&&$state['next']<=count($state['ids']);
+            if (!$valid) $state=['revision'=>$revision,'ids'=>self::latest(20),'next'=>0];
+            $initial=$state['next']; $total=count($state['ids']);
+            while ($state['next']<$total && $budget->allows()) {
+                $id=$state['ids'][$state['next']];
+                $post=get_post($id);
+                if (self::eligible($post)) {
+                    $data=self::project($post);
+                    // Oversized records retain native fallback, never block the generation.
+                    $size=strlen($data['content'])+strlen($data['excerpt'])+strlen($data['title'])+strlen($data['slug']);
+                    if ($size<SnapshotStorage::MAX_BYTES) {
+                        $json=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+                        if (is_string($json) && strlen($json)<SnapshotStorage::MAX_BYTES-1024
+                            && !$store->write_if_missing('article:'.$id,self::revision($data),$data,86400)) break;
+                        unset($json);
+                    }
+                    unset($data);
+                }
+                unset($post);
+                ++$state['next']; $budget->completed();
             }
-            update_option(self::APPLIED,$revision,false);
+            // An old APPLIED UUID cannot acknowledge a concurrent new generation.
+            if (!self::enabled() || (string)get_option(self::REVISION,'')!==$revision) return;
+            if ($state['next']===$total) {
+                update_option(self::APPLIED,$revision,false);
+                delete_option(self::PROGRESS);
+            } elseif ($state['next']!==$initial || !$valid) {
+                // Manual rewarm of an already applied generation must also resume.
+                if (get_option(self::APPLIED,'')===$revision) delete_option(self::APPLIED);
+                update_option(self::PROGRESS,$state,false);
+            }
         } finally { fclose($fp); }
     }
 
@@ -177,6 +210,7 @@ final class SnapshotEngine {
     public static function purge(): bool {
         if (!PublicDelivery::disable()) return false;
         self::invalidate();
+        delete_option(self::PROGRESS);
         PublicDelivery::schedule();
         $store = SnapshotStorage::configured();
         return $store ? $store->clear() : false;
@@ -186,6 +220,12 @@ final class SnapshotEngine {
         if (!current_user_can('manage_options')) wp_die('Forbidden',403);
         check_admin_referer('ncg_snapshot_settings');
         $operation = isset($_POST['operation']) && is_string($_POST['operation']) ? $_POST['operation'] : '';
+        if ($operation==='warm_profile') {
+            $profile=$_POST['warm_profile']??'';
+            if (!is_string($profile)||!isset(ResourceBudget::profiles()[$profile])) wp_die('Invalid warm profile.',400);
+            update_option(ResourceBudget::OPTION,$profile,false);
+            wp_safe_redirect(Dashboard::url('cache')); exit;
+        }
         if (in_array($operation,['purge','warm','public_refresh'],true)) {
             if ($operation === 'purge' && !self::purge()) wp_die('Snapshot storage busy or unavailable.',503);
             if ($operation === 'warm') self::warm();
@@ -202,6 +242,7 @@ final class SnapshotEngine {
             update_option(self::ENABLED,0,false);
             wp_clear_scheduled_hook(self::WARM);
         wp_clear_scheduled_hook(self::RECONCILE);
+        delete_option(self::PROGRESS);
             SnapshotCacheAdapter::disable();
             $store = SnapshotStorage::configured();
             if ($store) $store->clear();
@@ -218,6 +259,7 @@ final class SnapshotEngine {
         if (!PublicDelivery::disable()) wp_die('Cannot revoke public snapshots. Disable the HTTP route first.',503);
         wp_clear_scheduled_hook(self::WARM);
         wp_clear_scheduled_hook(self::RECONCILE);
+        delete_option(self::PROGRESS);
         SnapshotCacheAdapter::disable();
         update_option(self::ENABLED,0,false);
     }

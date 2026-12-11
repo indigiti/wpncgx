@@ -35,3 +35,7 @@ delete_option('ncg_visual_metrics_lock');
 delete_option('ncg_visual_host_sample');
 delete_option('ncg_visual_cpu_ticks');
 delete_option('ncg_visual_scope_version');
+
+delete_option('ncg_snapshot_warm_progress');
+delete_option('ncg_snapshot_warm_profile');
+delete_option('ncg_visual_history_autoload_rollback');

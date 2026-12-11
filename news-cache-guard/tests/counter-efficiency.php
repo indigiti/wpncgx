@@ -43,6 +43,12 @@ function wp_cache_get($key, $group) {
     ++$GLOBALS['p2_ops']['get'];
     return $GLOBALS['p2_cache'][$group][$key] ?? false;
 }
+function wp_cache_supports($feature) {return $feature==='get_multiple' && !empty($GLOBALS['p2_multi']);}
+function wp_cache_get_multiple($keys,$group) {
+    ++$GLOBALS['p2_multi_calls']; $out=[];
+    foreach($keys as $key) $out[$key]=$GLOBALS['p2_cache'][$group][$key]??false;
+    return $out;
+}
 function wp_cache_set($key, $value, $group, $ttl) {
     ++$GLOBALS['p2_ops']['set'];
     $GLOBALS['p2_cache'][$group][$key] = $value;
@@ -115,4 +121,11 @@ p2_assert(\NCG\Counter::increment('disabled','person',60)===0 &&
 p2_assert(array_sum($GLOBALS['p2_ops'])===0,
     'Disabled persistent cache makes zero backend calls');
 
+$GLOBALS['p2_enabled']=true;
+$GLOBALS['p2_multi']=false;
+$single=\NCG\Counter::stat_samples(['p2-stat','missing']);
+p2_assert($single===['p2-stat'=>2,'missing'=>null],'single-read metrics fallback');
+$GLOBALS['p2_multi']=true;$GLOBALS['p2_multi_calls']=0;p2_reset_ops();
+p2_assert(\NCG\Counter::stat_samples(['p2-stat','missing'])===$single,'multi-get matches fallback including missing values');
+p2_assert($GLOBALS['p2_multi_calls']===1&&array_sum($GLOBALS['p2_ops'])===0,'one multi-get and no enforcement counter operations');
 echo "All P2 counter expiry and atomic-safety checks passed.\n";

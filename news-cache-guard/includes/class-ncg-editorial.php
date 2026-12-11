@@ -92,10 +92,12 @@ final class Editorial {
         update_option('ncg_editorial_db_version', self::DB_VERSION, false);
     }
     public static function boot(): void {
-        if (!empty(self::settings()['master']) && get_option('ncg_editorial_db_version') !== self::DB_VERSION) {
+        $settings=self::settings();
+        $on=static function(string $group) use ($settings): bool {return !empty($settings['master'])&&!empty($settings[$group]);};
+        if (!empty($settings['master']) && get_option('ncg_editorial_db_version') !== self::DB_VERSION) {
             self::install();
         }
-        if (self::on('audit')) {
+        if ($on('audit')) {
             add_action('transition_post_status', [self::class, 'transition'], 20, 3);
             add_action('post_updated', [self::class, 'post_updated'], 20, 3);
             add_action('before_delete_post', [self::class, 'deleted'], 10, 2);
@@ -104,18 +106,18 @@ final class Editorial {
             add_action('updated_post_meta', [self::class, 'meta_event'], 10, 4);
             add_action('added_post_meta', [self::class, 'meta_event'], 10, 4);
         }
-        if (self::on('lock') || self::on('approvals')) {
+        if ($on('lock') || $on('approvals')) {
             add_filter('map_meta_cap', [self::class, 'map_meta_cap'], 9999, 4);
             add_filter('pre_trash_post', [self::class, 'pre_trash'], 10, 2);
             add_filter('pre_delete_post', [self::class, 'pre_delete'], 10, 2);
             add_filter('post_row_actions', [self::class, 'row_actions'], 10, 2);
         }
-        if (self::on('approvals') || self::on('lock')) EditorialHardening::boot();
-        if (self::on('approvals')) EditorialWorkflow::boot();
-        elseif (self::on('lock')) add_filter('wp_insert_post_data', [EditorialHardening::class, 'lock_post_data'], 9999, 4);
+        if ($on('approvals') || $on('lock')) EditorialHardening::boot();
+        if ($on('approvals')) EditorialWorkflow::boot();
+        elseif ($on('lock')) add_filter('wp_insert_post_data', [EditorialHardening::class, 'lock_post_data'], 9999, 4);
         add_action('ncg_editorial_cleanup', [self::class, 'cleanup']);
         // Avoid cron/scheduler lookups on the public request path when audit is OFF.
-        if (self::on('audit') && !wp_next_scheduled('ncg_editorial_cleanup')) {
+        if ($on('audit') && !wp_next_scheduled('ncg_editorial_cleanup')) {
             wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'ncg_editorial_cleanup');
         }
     }

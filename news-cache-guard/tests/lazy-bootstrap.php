@@ -10,7 +10,7 @@ function register_deactivation_hook($file,$callback) {}
 function add_action($hook,$callback,$priority=10,$args=1) {}
 
 require __DIR__.'/../news-cache-guard.php';
-$names = ['Admin', 'Dashboard', 'EditorialAdmin', 'EditorialHardening', 'EditorialWorkflow', 'SnapshotStorage', 'PublicBundle', 'CacheEnvironment'];
+$names = ['Admin', 'Dashboard', 'EditorialAdmin', 'EditorialHardening', 'EditorialWorkflow', 'SnapshotStorage', 'PublicBundle', 'CacheEnvironment', 'IP', 'Counter', 'LiteSpeed', 'Htaccess', 'ResourceBudget', 'AutoloadPolicy'];
 foreach ($names as $name) {
     $class='NCG\\'.$name;
     if (class_exists($class,false)) throw new RuntimeException('Eager load: '.$class);

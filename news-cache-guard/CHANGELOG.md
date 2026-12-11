@@ -1,3 +1,10 @@
+# v1.4.0-rc4 — Advanced resource efficiency (testing)
+
+- Further lazy loading, single editorial bootstrap settings read and batched read-only cache metrics.
+- Cooperative snapshot warm budgets, revision-scoped checkpoints and coalesced identical writes.
+- Keyset-paged audit CSV; explicit plugin-owned cold-history autoload exclusion and rollback.
+- No global cache, Heartbeat, cron, security or PHP-FPM changes. Production validation required.
+
 # v1.4.0-rc3 — Resource efficiency foundation (testing)
 
 - Lazy-load eight class files; preserve operational hook registration.

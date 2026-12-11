@@ -28,6 +28,8 @@ jobs:
           --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -49,6 +51,14 @@ jobs:
           $WP core install --url=http://localhost:8080 --title="Editorial CI Staging" --admin_user=admin --admin_password=ci_password_do_not_reuse --admin_email=admin@example.invalid --skip-email
           $WP plugin activate news-cache-guard
           $WP option update ncg_editorial_settings '{"master":1,"audit":1,"security":1,"approvals":1,"lock":1,"lock_hours":4,"bypass_ids":"529","retention_days":180,"email_alerts":0}' --format=json
+      - name: Compare RC3 and RC4 on real WordPress HTTP requests
+        run: python3 engineering/wp-http-benchmark.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wordpress-http-benchmark
+          path: engineering-reports/wp-http.json
+          if-no-files-found: warn
       - name: Run real WordPress API and cron integration checks
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-integration.php
       - name: Published-post write must fail before WordPress inserts metadata or terms
@@ -294,6 +304,8 @@ jobs:
           $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-public-delivery.php
       - name: Verify P3 worker and cron diagnostics are read-only
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-worker-diagnostics.php
+      - name: Verify plugin-owned autoload exclusion and rollback
+        run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-autoload-policy.php
       - name: Verify visual telemetry permissions and bounded history
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-visual-metrics.php
       - name: Verify core hooks survive an isolated visual bootstrap failure

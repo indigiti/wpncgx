@@ -322,10 +322,13 @@ final class Dashboard {
 
     private static function system_rows(): void {
         $ed = Editorial::settings();
+        $providers=CacheEnvironment::providers();
+        $object=CacheEnvironment::object_cache();
         $rows = [
-            ['Cache plugin', CacheEnvironment::provider_name(CacheEnvironment::providers()), null],
+            ['Cache plugin', CacheEnvironment::provider_name($providers), null],
+            ['Varnish', CacheEnvironment::varnish_hint(isset($providers['breeze/breeze.php'])), null],
             ['Automatic cache optimisation', Settings::get('cache_first',1)?'On':'Off', (bool)Settings::get('cache_first',1)],
-            ['Persistent object cache', Counter::available() ? 'Configured · health not certified' : 'Unavailable', Counter::available()],
+            ['Redis / object cache', $object['label'], $object['external']],
             ['Origin protection', Modules::on('bot') && Settings::get('enabled',1) ? (Settings::get('dry_run',1) ? 'Dry run' : 'Enforcing') : 'Disabled', Modules::on('bot')],
             ['Worker Guard', Modules::on('worker') ? 'Enabled · Cron unverified' : 'Disabled · Cron unverified', null],
             ['Editorial module', !empty($ed['master']) ? 'Enabled' : 'Off by default', !empty($ed['master'])],
@@ -335,7 +338,7 @@ final class Dashboard {
         foreach ($rows as [$label,$state,$on]) {
             echo '<div><span>' . esc_html($label) . '</span><strong>';
             if ($on === null) {
-                echo '<a href="' . esc_url(self::url($label==='Cache plugin'?'cache':'workers')) . '">' . esc_html($state) . '</a>';
+                echo '<a href="' . esc_url(self::url(in_array($label,['Cache plugin','Varnish'],true)?'cache':'workers')) . '">' . esc_html($state) . '</a>';
             } else {
                 echo '<i class="nrg-led ' . ($on ? 'is-on' : '') . '" aria-hidden="true"></i>' . esc_html($state);
             }
@@ -393,7 +396,8 @@ final class Dashboard {
         foreach ([
             'Cache plugin'=>CacheEnvironment::provider_name($providers),
             'Cache-first mode'=>!empty($s['cache_first'])?'On':'Off',
-            'Object cache'=>$signals['object_cache'],
+            'Varnish (server page cache)'=>$signals['varnish'],
+            'Redis / object cache'=>$signals['object_cache'],
             'Page-cache evidence'=>$signals['dropin'],
         ] as $label=>$value) echo '<div><span>'.esc_html($label).'</span><strong>'.esc_html($value).'</strong></div>';
         echo '</div>';
@@ -402,6 +406,11 @@ final class Dashboard {
         echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="section" value="cache_first">';
         self::checkbox('cache_first','Automatic cache-first optimisation',!empty($s['cache_first']),'On by default. Avoid unused cache-purge queries; keep provider exclusions, publishing invalidation and rate protection.');
         self::action_form('nrg_save_core');echo '</form>';
+        echo '<h3>Redis / object cache</h3><p>Uses your existing WordPress object-cache backend for query results and bounded protection counters. No separate Redis connection, database scan or global flush.</p>';
+        if (Counter::available()) {
+            echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="ncg_cache_probe"><input type="hidden" name="return_to" value="cache">';
+            wp_nonce_field('ncg_cache_probe'); submit_button('Check object cache','secondary'); echo '</form>';
+        } else self::note('External object cache not active. Enable your hosting provider’s Redis integration if appropriate; origin counters remain fail-open.','warning');
         if ($breeze) {
             echo '<h3>Breeze / hosting cache</h3><div class="nrg-system-list">';
             foreach (['page_cache'=>'Breeze page cache','auto_purge'=>'Automatic Varnish invalidation','link_preload'=>'Link preloading'] as $key=>$label)

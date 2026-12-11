@@ -74,11 +74,63 @@ final class CacheEnvironment {
         }
     }
 
-    /** Only active plugins, including network-active plugins. No file scan or remote request. */
-    public static function providers(): array {
+    private static function active_plugins(): array {
         $active=(array)get_option('active_plugins',[]);
         if (function_exists('is_multisite') && is_multisite())
             $active=array_merge($active,array_keys((array)get_site_option('active_sitewide_plugins',[])));
+        return $active;
+    }
+
+    /** Configuration evidence only; does not connect, ping, scan or flush Redis. */
+    public static function object_cache(): array {
+        $active=self::active_plugins();
+        $external=function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache();
+        global $wp_object_cache;
+        $runtime=is_object($wp_object_cache)?get_class($wp_object_cache):'';
+        $pro=defined('ObjectCachePro\Version') ||
+            strpos($runtime,'ObjectCachePro\\')===0 || strpos($runtime,'RedisCachePro\\')===0;
+        $redis=is_object($wp_object_cache) && is_callable([$wp_object_cache,'redis_status']);
+        $name=$pro?'Object Cache Pro':($redis?'Redis Object Cache':'External object cache');
+        if ($external && ($pro||$redis)) {
+            $label=$name.' — external cache configured; connection unverified';
+            if ($redis && !$pro) {
+                // Redis Object Cache reports its existing connection state, no new ping.
+                try {
+                    $label=$name.($wp_object_cache->redis_status()?' — connection reported active':' — connection reported unavailable');
+                } catch (\Throwable $e) { /* retain unverified state */ }
+            }
+        } elseif ($external) {
+            $label='External object cache configured — backend unverified';
+        } elseif ($pro || in_array('object-cache-pro/object-cache-pro.php',$active,true) ||
+            in_array('redis-cache/redis-cache.php',$active,true)) {
+            $label='Redis/Object Cache Pro plugin detected — external object cache not active';
+        } else {
+            $label='No external object cache detected';
+        }
+        return ['label'=>$label,'external'=>$external];
+    }
+
+    /** Only configuration / untrusted header hints: never use these to grant access. */
+    public static function varnish_hint(bool $breeze): string {
+        $active=self::active_plugins();
+        if ($breeze) {
+            $option=get_option('breeze_varnish_cache',[]);
+            if (is_array($option) && array_key_exists('auto-purge-varnish',$option)) {
+                $v=$option['auto-purge-varnish'];
+                if (in_array($v,[1,'1',true],true)) return 'Unverified — Breeze automatic Varnish purge configured ON';
+                if (in_array($v,[0,'0',false],true)) return 'Unverified — Breeze automatic Varnish purge configured OFF';
+            }
+        }
+        if (in_array('varnish-http-purge/varnish-http-purge.php',$active,true))
+            return 'Unverified — proxy purge plugin detected';
+        if (!empty($_SERVER['HTTP_X_VARNISH']) || stripos((string)($_SERVER['HTTP_VIA']??''),'varnish')!==false)
+            return 'Unverified — Varnish request-header hint; confirm with hosting';
+        return 'Unverified from PHP; inspect hosting cache and response headers';
+    }
+
+    /** Only active plugins, including network-active plugins. No file scan or remote request. */
+    public static function providers(): array {
+        $active=self::active_plugins();
         $known=[
             'litespeed-cache/litespeed-cache.php'=>'LiteSpeed Cache',
             'breeze/breeze.php'=>'Breeze',
@@ -131,9 +183,9 @@ final class CacheEnvironment {
             'integration'=>$integration,
             'litespeed'=>$legacy_litespeed?'LiteSpeed integration signal detected (HIT not verified)':'LiteSpeed integration not detected',
             'breeze'=>$breeze?'Breeze is listed as active':'Breeze not listed as active',
-            'varnish'=>'Unverified from PHP; inspect hosting cache and response headers',
+            'varnish'=>self::varnish_hint($breeze),
             'edge'=>'Unverified from PHP; inspect CDN response headers',
-            'object_cache'=>function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache()?'External object cache configured':'No external object cache detected',
+            'object_cache'=>self::object_cache()['label'],
             'dropin'=>defined('WP_CACHE') && WP_CACHE && defined('WP_CONTENT_DIR') && is_file(WP_CONTENT_DIR.'/advanced-cache.php')
                 ? 'WordPress cache drop-in present (owner and HIT unverified)' : 'WordPress cache drop-in not confirmed',
         ];

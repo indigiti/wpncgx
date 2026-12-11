@@ -19,19 +19,24 @@ search_url="${2:-}"
 header=$(mktemp)
 trap 'rm -f "$header"' EXIT
 probe() {
-  local name="$1" url="$2" result lsc cf qcache varnish age
+  local name="$1" url="$2" result lsc cf qcache varnish age via xvarnish
   shift 2
   : > "$header"
   result=$(curl --silent --show-error --location --max-redirs 2 --max-time 12 --retry 0 \
-    --header 'Accept: text/html' "$@" --output /dev/null --dump-header "$header" \
+    --proto '=https' --proto-redir '=https' --header 'Accept: text/html' "$@" --output /dev/null --dump-header "$header" \
     --write-out 'http=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s' "$url")
-  # Take the most recent values (including redirects).
+  # Keep only the final HTTP header block. A redirect's HIT is not an article HIT.
+  awk '/^HTTP\// {block=""} {block=block $0 "\n"} END {printf "%s",block}' "$header" > "$header.final"
+  mv "$header.final" "$header"
   lsc=$(awk '{l=tolower($0);if(l ~ /^x-litespeed-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
   cf=$(awk '{l=tolower($0);if(l ~ /^cf-cache-status:/) v=$0}END{print v}' "$header" | tr -d '\r')
   qcache=$(awk '{l=tolower($0);if(l ~ /^x-qc-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
   varnish=$(awk '{l=tolower($0);if(l ~ /^x-cache:/) v=$0}END{print v}' "$header" | tr -d '\r')
   age=$(awk '{l=tolower($0);if(l ~ /^age:/) v=$0}END{print v}' "$header" | tr -d '\r')
+  via=$(awk '{l=tolower($0);if(l ~ /^via:/) v=$0}END{print v}' "$header" | tr -d '\r')
+  xvarnish=$(awk '{l=tolower($0);if(l ~ /^x-varnish:/) v=$0}END{print v}' "$header" | tr -d '\r')
   printf '%s %s | %s | %s | %s | %s | %s\n' "$name" "$result" "${lsc:-litespeed=not-visible}" "${cf:-cloudflare=not-visible}" "${qcache:-quic=not-visible}" "${varnish:-x-cache=not-visible}" "${age:-age=not-visible}"
+  printf '  %s | %s\n' "${via:-via=not-visible}" "${xvarnish:-x-varnish=not-visible}"
   if [[ "$name" == search && ( "${lsc,,}" == *hit* || "${cf,,}" == *hit* || "${qcache,,}" == *hit* || "${varnish,,}" == *hit* ) ]]; then
     echo 'FAIL: search response appears publicly cached. Inspect LSCache/Cloudflare bypass configuration.' >&2
     return 1

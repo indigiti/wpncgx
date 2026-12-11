@@ -40,7 +40,9 @@ final class Admin {
         if (!current_user_can('manage_options')) wp_die('Forbidden');
         check_admin_referer('ncg_cache_probe');
         $result = Counter::atomic_probe();
-        $url = Dashboard::url('settings', ['panel'=>'advanced', 'ncg_cache_probe' => $result['ok'] ? 'passed' : 'failed']);
+        $args=['ncg_cache_probe'=>$result['ok']?'passed':'failed'];
+        $cache=isset($_POST['return_to']) && $_POST['return_to']==='cache';
+        $url=Dashboard::url($cache?'cache':'settings',$cache?$args:array_merge(['panel'=>'advanced'],$args));
         wp_safe_redirect($url);
         exit;
     }

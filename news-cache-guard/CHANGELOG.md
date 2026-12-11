@@ -3,6 +3,7 @@
 - Detect active known cache plugins by name and network activation; distinguish cache settings from verified HITs.
 - Default cache-first mode ON; skip constructing redundant purge URL sets when there is no LiteSpeed purge consumer or configured edge adapter. Preserve existing regeneration permissions and native provider invalidation.
 - Show LiteSpeed controls only when its integration is detected; Breeze reports its configured cache, Varnish purge and link preload settings without changing them.
+- Include explicit Varnish configuration hints and Redis/Object Cache Pro backend status with a manual object-cache test. No new background diagnostics.
 - Preserve explicit no-cache lookup opt-in, privacy exclusions, and all existing settings. Hosting-level cache policy still requires verification.
 
 # v1.4.0-rc5 — Cache-first consolidation (testing)

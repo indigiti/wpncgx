@@ -10,3 +10,5 @@ base, candidate = map(sample, sys.argv[1:])
 print(json.dumps({"scope":"include-only isolated PHP CLI; not WordPress or host CPU/RAM","samples_per_version":15,"baseline":base,"candidate":candidate},indent=2))
 if candidate["include_files"] > base["include_files"]:
     raise SystemExit("Bootstrap file count increased; review before release")
+if candidate['allocated_bytes_delta'] > base['allocated_bytes_delta'] * 1.10 + 16384:
+    raise SystemExit('Isolated bootstrap allocation exceeded baseline budget')

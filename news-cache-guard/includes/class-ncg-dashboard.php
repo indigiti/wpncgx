@@ -323,7 +323,8 @@ final class Dashboard {
     private static function system_rows(): void {
         $ed = Editorial::settings();
         $rows = [
-            ['LiteSpeed', LiteSpeed::detected() ? 'Detected' : 'Not detected', LiteSpeed::detected()],
+            ['Cache plugin', CacheEnvironment::provider_name(CacheEnvironment::providers()), null],
+            ['Automatic cache optimisation', Settings::get('cache_first',1)?'On':'Off', (bool)Settings::get('cache_first',1)],
             ['Persistent object cache', Counter::available() ? 'Configured · health not certified' : 'Unavailable', Counter::available()],
             ['Origin protection', Modules::on('bot') && Settings::get('enabled',1) ? (Settings::get('dry_run',1) ? 'Dry run' : 'Enforcing') : 'Disabled', Modules::on('bot')],
             ['Worker Guard', Modules::on('worker') ? 'Enabled · Cron unverified' : 'Disabled · Cron unverified', null],
@@ -334,7 +335,7 @@ final class Dashboard {
         foreach ($rows as [$label,$state,$on]) {
             echo '<div><span>' . esc_html($label) . '</span><strong>';
             if ($on === null) {
-                echo '<a href="' . esc_url(self::url('workers')) . '">' . esc_html($state) . '</a>';
+                echo '<a href="' . esc_url(self::url($label==='Cache plugin'?'cache':'workers')) . '">' . esc_html($state) . '</a>';
             } else {
                 echo '<i class="nrg-led ' . ($on ? 'is-on' : '') . '" aria-hidden="true"></i>' . esc_html($state);
             }
@@ -382,26 +383,37 @@ final class Dashboard {
     }
 
     private static function cache(): void {
-        $s = Settings::get_all();
-        self::note('Newsroom Guard is not a full-page cache. LiteSpeed, Cloudways Varnish and Cloudflare operate outside PHP; these signals do not prove cache hits or purges.');
-        echo '<div class="nrg-columns">';
-        self::card_open('LiteSpeed cache policy', 'These settings do not configure Breeze or Varnish.');
+        $s=Settings::get_all();
+        $providers=CacheEnvironment::providers();
+        $signals=CacheEnvironment::signals();
+        $ls=isset($providers['litespeed-cache/litespeed-cache.php']);
+        $breeze=isset($providers['breeze/breeze.php']);
+        self::card_open('Automatic cache optimisation','Use your installed cache. No second caching engine or full-content scan.');
         echo '<div class="nrg-system-list">';
         foreach ([
-            ['LiteSpeed integration',LiteSpeed::detected() ? 'Detected':'Not detected'],
-            ['Query normalization', $s['query_collapse'] ? 'Enabled':'Disabled'],
-            ['No-cache request reuse', $s['ignore_request_no_cache'] ? 'Opt-in enabled':'Off'],
-        ] as $pair) echo '<div><span>' . esc_html($pair[0]) . '</span><strong>' . esc_html($pair[1]) . '</strong></div>';
-        echo '</div>'; self::card_close();
-        self::card_open('Hosting cache signals', 'Read-only PHP-side indications; no remote checks or cache changes');
-        echo '<div class="nrg-system-list">';
-        $signals = CacheEnvironment::signals();
-        foreach ($signals as $name=>$value) {
-            $labels = ['integration'=>'Page-cache integration','origin'=>'Origin web-server hint','litespeed'=>'LiteSpeed hook','breeze'=>'Breeze plugin','varnish'=>'Varnish','edge'=>'Cloudflare HTML edge cache'];
-            echo '<div><span>' . esc_html($labels[$name] ?? $name) . '</span><strong>' . esc_html($value) . '</strong></div>';
+            'Cache plugin'=>CacheEnvironment::provider_name($providers),
+            'Cache-first mode'=>!empty($s['cache_first'])?'On':'Off',
+            'Object cache'=>$signals['object_cache'],
+            'Page-cache evidence'=>$signals['dropin'],
+        ] as $label=>$value) echo '<div><span>'.esc_html($label).'</span><strong>'.esc_html($value).'</strong></div>';
+        echo '</div>';
+        if (count($providers)>1) self::note('Multiple cache-capable plugins detected. Verify which one owns public HTML caching; do not enable competing page caches.','warning');
+        if (!$providers) self::note('No known active page-cache plugin. Hosting/CDN caching may still be active. Cache-first mode does not install a new cache.','warning');
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="section" value="cache_first">';
+        self::checkbox('cache_first','Automatic cache-first optimisation',!empty($s['cache_first']),'On by default. Avoid unused cache-purge queries; keep provider exclusions, publishing invalidation and rate protection.');
+        self::action_form('nrg_save_core');echo '</form>';
+        if ($breeze) {
+            echo '<h3>Breeze / hosting cache</h3><div class="nrg-system-list">';
+            foreach (['page_cache'=>'Breeze page cache','auto_purge'=>'Automatic Varnish invalidation','link_preload'=>'Link preloading'] as $key=>$label)
+                echo '<div><span>'.esc_html($label).'</span><strong>'.esc_html($signals[$key]??'Unknown').'</strong></div>';
+            echo '</div><p>Keep page caching enabled and correct publishing invalidation. Avoid aggressive link/archive preloading on large news sites. Cloudways must confirm request no-cache lookup behaviour at Varnish; this plugin cannot alter an upstream lookup from PHP.</p>';
+            if (($signals['page_cache']??'')==='Off (configured)') self::note('Breeze page cache is configured OFF. Verify the existing cache owner before enabling it.','warning');
         }
-        echo '</div><p class="nrg-footnote">Do not enable a second page cache or purge an entire CDN based on these signals. Verify which cache handles HTML and its actual invalidation before rollout.</p>';
+        if (!$ls && !$breeze && $providers)
+            echo '<p>The detected plugin owns its cache lookup, exclusions and purges. Newsroom Guard avoids unused purge work and does not rewrite unsupported settings.</p>';
+        echo '<p class="nrg-footnote">Public cache HITs must be checked through response headers and origin logs. Never force private or logged-in pages into public cache.</p>';
         self::card_close();
+        echo '<div class="nrg-columns">';
         self::card_open('Content Acceleration Engine', 'Opt-in private read models and separately approved public JSON delivery.');
         $snapshotReady = defined('NCG_SNAPSHOT_DIR') && SnapshotStorage::configured() !== null;
         echo '<p><strong>' . esc_html($snapshotReady ? 'Private storage configured' : 'Private storage unavailable; see CONTENT-ACCELERATION.md') . '</strong></p>';
@@ -428,13 +440,7 @@ final class Dashboard {
         }
         echo '</form><p>Private reads require WordPress. The separately configured public handler bypasses WordPress and SQL, but needs server routing, approval policy and staging verification. No speedup is inferred.</p>';
         self::card_close();
-        self::card_open('Breeze / Cloudways', 'Breeze manages its own page-cache exclusions and invalidation.');
-        echo '<p>Configure exclusions and Auto Purge Varnish in Breeze. Newsroom Guard does not duplicate Breeze/Varnish purging. Enable its optional Cloudflare adapter only if no other integration owns the same zone.</p>';
-        echo '<p>On staging, confirm a corrected article and its homepage and category listings refresh. Test search, previews and authenticated pages separately, and verify public article HITs with response headers and origin logs.</p>';
-        if (strpos($signals['integration'], 'LiteSpeed and Breeze') === 0) {
-            self::note('Both integrations were detected. Avoid enabling two WordPress full-page caches for the same site.', 'warning');
-        }
-        self::card_close();
+        if ($ls) {
         self::card_open('LiteSpeed controls', 'Newsroom Guard’s URL purges and .htaccess cache rules are LiteSpeed-only. These settings do not change Breeze or Varnish.');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="section" value="cache">';
@@ -444,13 +450,15 @@ final class Dashboard {
         self::checkbox('purge_categories','Purge related categories',!!$s['purge_categories']);
         self::checkbox('purge_feeds','Purge feeds',!!$s['purge_feeds']);
         self::checkbox('purge_sitemap','Purge sitemaps',!!$s['purge_sitemap']);
-        self::action_form('nrg_save_core');echo '</form>';self::card_close();echo '</div>';
+        self::action_form('nrg_save_core');echo '</form>';self::card_close();
+        }
+        echo '</div>';
         echo '<details class="nrg-panel"><summary>Advanced resource and database tools</summary>';
         self::warm_profile();
         self::autoload_audit();
         self::autoload_policy();
         echo '</details>';
-        self::note('Check the generated .htaccess block and Cloudflare behaviour after every cache-rule change.', 'warning');
+        if ($ls) self::note('Verify LiteSpeed cache rules and privacy exclusions on staging.', 'warning');
     }
 
     private static function warm_profile(): void {
@@ -1175,11 +1183,11 @@ final class Dashboard {
         if (!current_user_can('manage_options')) wp_die('Forbidden',403);
         check_admin_referer('nrg_save_core');
         $section=sanitize_key(wp_unslash($_POST['section']??''));
-        if (!in_array($section,['cache','bots'],true)) wp_die('Invalid settings area',400);
+        if (!in_array($section,['cache','bots','cache_first'],true)) wp_die('Invalid settings area',400);
         $values=Settings::get_all();
         $bools=$section==='cache' ?
             ['query_collapse','ignore_request_no_cache','purge_home','purge_categories','purge_feeds','purge_sitemap'] :
-            ['enabled','dry_run'];
+            ($section==='cache_first'?['cache_first']:['enabled','dry_run']);
         foreach($bools as $name) $values[$name]=!empty($_POST[$name])?1:0;
         if ($section==='bots') {
             foreach (['origin_threshold','rest_limit','limit_404'] as $key) {
@@ -1199,7 +1207,7 @@ final class Dashboard {
             $result=Htaccess::sync();
             if (empty($result['ok'])) $notice='htaccess_failed';
         }
-        self::redirect($section,$notice);
+        self::redirect($section==='cache_first'?'cache':$section,$notice);
     }
 
     public static function save_lock(): void {

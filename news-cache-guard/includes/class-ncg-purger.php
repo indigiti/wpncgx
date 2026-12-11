@@ -28,6 +28,14 @@ final class Purger {
 
     private function purge_post(int $postId, ?\WP_Post $before = null): void {
         $settings = Settings::get_all();
+        // The native cache owner handles its own invalidation. Do not compute archive
+        // permalinks/terms for an absent LiteSpeed listener or inactive edge adapter.
+        $local=has_action('litespeed_purge_url')!==false;
+        $edge=class_exists(SnapshotCacheAdapter::class,false) && SnapshotCacheAdapter::configured() && SnapshotEngine::enabled();
+        if (!empty($settings['cache_first']) && !$local && !$edge) {
+            $this->allow_regeneration($postId);
+            return;
+        }
         $urls = [];
         // Slug changes, trashing and unpublishing can leave an old public
         // URL cached even when the new draft permalink is different.
@@ -59,6 +67,10 @@ final class Purger {
             LiteSpeed::purge_url($target);
         }
         if (class_exists(SnapshotCacheAdapter::class, false)) SnapshotCacheAdapter::enqueue($urls);
+        $this->allow_regeneration($postId);
+    }
+
+    private function allow_regeneration(int $postId): void {
         Counter::set_flag('regen_post_' . $postId, 'global', 180);
         Counter::stat('fresh_regeneration_permission');
     }

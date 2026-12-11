@@ -294,6 +294,8 @@ jobs:
           $WP eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-public-delivery.php
       - name: Verify P3 worker and cron diagnostics are read-only
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-worker-diagnostics.php
+      - name: Verify plugin-owned autoload exclusion and rollback
+        run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-autoload-policy.php
       - name: Verify visual telemetry permissions and bounded history
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-visual-metrics.php
       - name: Verify core hooks survive an isolated visual bootstrap failure

@@ -17,4 +17,15 @@ foreach (['wp-content/uploads/2026/12/'.$uuid,'wp-content/uploads/https://evil.e
 foreach (["https://example.com","example.com/path","example.com\nRewriteRule","127.0.0.1","*.example.com","example.com:80"] as $bad) {
     if (LegacyMedia::apache_rule($bad)!=='') exit(4);
 }
-echo "PASS: strict legacy media redirect generation\n";
+$base='https://news.example.com/wp-content/uploads';
+foreach (['https:/','https://'] as $prefix) {
+    $url=$base.'/'.$prefix.$host.'/full/'.$uuid;
+    if (LegacyMedia::repair_url($url,$host,$base)!=='https://'.$host.'/full/'.$uuid) exit(5);
+}
+foreach ([$base.'/2026/12/'.$uuid,$base.'/https://evil.example/full/'.$uuid,
+    $base.'/https://'.$host.'/full/'.$uuid.'?private=1',
+    $base.'-other/https://'.$host.'/full/'.$uuid,
+    $base.'/https://'.$host.'/full/../'.$uuid] as $url) {
+    if (LegacyMedia::repair_url($url,$host,$base)!==$url) exit(6);
+}
+echo "PASS: strict legacy media redirect generation and output correction\n";

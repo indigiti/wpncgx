@@ -73,6 +73,8 @@ final class MediaPolicy {
     }
 
     public static function boot(): void {
+        // No new query or filter on installations with legacy correction disabled.
+        if (class_exists(Settings::class,false) && Settings::get('legacy_media_host','')!=='') LegacyMedia::boot();
         if (Modules::on('media_uploads')) {
             add_filter('upload_mimes', [self::class, 'allowed_mimes'], 999, 1);
             add_filter('wp_handle_upload_prefilter', [self::class, 'check_upload'], 10, 1);

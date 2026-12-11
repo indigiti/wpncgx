@@ -72,6 +72,7 @@ final class Guard {
         }
         if ($this->is_denied()) { $this->block_or_dry('denylist'); if ($this->wouldBlock) return; }
         if ($this->is_allowed()) {
+            if (is_search() || is_404()) self::protect_dynamic_page();
             // Allowlisting bypasses rate limits, not WordPress privacy rules.
             $this->policy = 'monitor';
             return;
@@ -253,7 +254,7 @@ final class Guard {
         }
         if (is_singular()) {
             $post = get_queried_object();
-            return $post instanceof \WP_Post && $post->post_status === 'publish';
+            return $post instanceof \WP_Post && $post->post_status === 'publish' && empty($post->post_password);
         }
         return is_home() || is_front_page() || is_category() || is_tag() || is_archive() || is_feed();
     }

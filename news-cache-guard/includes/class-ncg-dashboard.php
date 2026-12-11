@@ -50,6 +50,7 @@ final class Dashboard {
         add_action('admin_post_nrg_save_lock', [self::class, 'save_lock']);
         add_action('admin_post_nrg_save_advanced', [self::class, 'save_advanced']);
         add_action('admin_post_nrg_save_media_policy', [self::class, 'save_media_policy']);
+        add_action('admin_post_nrg_save_legacy_media', [self::class, 'save_legacy_media']);
         add_action('admin_post_nrg_export_events', [self::class, 'export_events']);
     }
 
@@ -186,6 +187,8 @@ final class Dashboard {
                 'github_saved'=>'GitHub update channel saved. Recheck releases to refresh WordPress update status.',
                 'github_checked'=>'WordPress GitHub release update check completed.',
                 'media_saved'=>'Media upload file types and size limit saved. The separate upload policy toggle is unchanged.',
+                'legacy_media_saved'=>'Legacy media hostname saved. Existing page caches must be refreshed through their owner.',
+                'legacy_media_invalid'=>'Enter a valid hostname and confirm that the destination has been verified, or leave it blank to turn correction off.',
                 'media_invalid'=>'Choose at least one supported file type and a valid limit from 1 to 20,480 KB.',
             ];
             if (isset($messages[$message])) self::note($messages[$message], $message === 'saved' || $message === 'module_saved' ? 'success' : 'warning');
@@ -719,7 +722,8 @@ final class Dashboard {
 
     private static function reports(): void {
         if (!Modules::on('reports')) {self::note('Reports module is OFF. Enable it from Module Manager. Existing audit evidence is preserved.','warning');return;}
-        self::report_summary();
+        if (isset($_GET['summary']) && $_GET['summary']==='1') self::report_summary();
+        else echo '<p><a class="nrg-small-btn" href="'.esc_url(self::url('reports',['summary'=>'1'])).'">Load 30-day activity summary</a> (optional database report)</p>';
         self::card_open('Export editorial evidence','Maximum 5,000 latest matching events per export; UTC timestamps; administrator-only');
         if (!self::tables_ready()) self::note('No editorial audit table is available.', 'warning');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" class="nrg-export-form">';
@@ -984,7 +988,15 @@ final class Dashboard {
 
     private static function legacy_media_rules(): void {
         self::card_open('Broken external image URLs','Generate a temporary redirect for one approved media host. No database scan or automatic server change.');
-        echo '<form method="post"><label>Approved image hostname <input type="text" name="ncg_media_host" maxlength="253" placeholder="media.example.com"></label>';
+        $configured=(string)Settings::get('legacy_media_host','');
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="nrg_save_legacy_media">';
+        wp_nonce_field('nrg_save_legacy_media');
+        echo '<label>Approved image hostname <input type="text" name="host" maxlength="253" value="'.esc_attr($configured).'" placeholder="media.example.com"></label>';
+        echo '<p>Leave blank to disable. Corrects only matching malformed attachment URLs and responsive image URLs as they are used. No historical content or attachment metadata is rewritten.</p>';
+        echo '<label><input type="checkbox" name="verified" value="1"> I verified that corrected HTTPS image URLs work on this host.</label>';
+        submit_button('Save media correction','secondary');
+        echo '</form><hr>';
+        echo '<form method="post"><label>Hostname for redirect rule preview <input type="text" name="ncg_media_host" maxlength="253" value="'.esc_attr($configured).'" placeholder="media.example.com"></label>';
         wp_nonce_field('ncg_media_rules','ncg_media_nonce');
         submit_button('Generate redirect rule','secondary');
         echo '</form>';
@@ -1003,6 +1015,20 @@ final class Dashboard {
             }
         }
         self::card_close();
+    }
+
+    public static function save_legacy_media(): void {
+        if (!current_user_can('manage_options')) wp_die('Forbidden',403);
+        check_admin_referer('nrg_save_legacy_media');
+        $raw=$_POST['host']??null;
+        if (!is_string($raw)) self::redirect('media','legacy_media_invalid');
+        $host=strtolower(trim(wp_unslash($raw)));
+        if ($host!=='' && (!LegacyMedia::valid_host($host) || empty($_POST['verified'])))
+            self::redirect('media','legacy_media_invalid');
+        $values=Settings::get_all();
+        $values['legacy_media_host']=$host;
+        update_option(Settings::OPTION,Settings::sanitize($values),false);
+        self::redirect('media','legacy_media_saved');
     }
 
     private static function media_policy(): void {
@@ -1079,6 +1105,7 @@ final class Dashboard {
         self::card_open('Module Manager','Changes are saved server-side; each supported module executes only when enabled');
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
         echo '<input type="hidden" name="switch" value="all">';
+        echo '<h3>Protection and performance</h3>';
         self::checkbox('bot','Bot Protection',Modules::on('bot'),'Ordinary WordPress request limits; independently installed MU Search Guard is not affected.');
         self::checkbox('worker','Worker Guard',Modules::on('worker'),'Action Scheduler and sitemap caps; default ON for existing installs.');
         self::checkbox('reports','Reports and CSV exports',Modules::on('reports'),'Administrator-only reporting, no public-page cost.');
@@ -1094,6 +1121,7 @@ final class Dashboard {
             'Independent staff attribution for articles; does not enable editorial approvals or locking, and does not change public bylines.');
         self::checkbox('featured_alt','Auto-fill empty featured-image alt text',Modules::on('featured_alt'),
             'Uses the article title only when the shared image attachment has no alt text and the editor can edit the attachment. Existing alt text is never overwritten.');
+        echo '<div class="nrg-divider"></div><h3>Editorial</h3>';
         self::checkbox('master','Editorial master',!empty($e['master']),'OFF by default. Enables the selected editorial rules below.');
         self::checkbox('audit','Publishing Audit',!empty($e['audit']),'Records publication changes in dedicated tables.');
         self::checkbox('security','Security Intelligence',!empty($e['security']),'Requires Editorial Master and Publishing Audit to record alerts.');
@@ -1102,7 +1130,7 @@ final class Dashboard {
         echo '<label class="nrg-confirm"><input type="checkbox" name="confirm_enforcement" value="1"><span>I have validated editorial enforcement on staging and understand that enabling it changes publishing permissions.</span></label>';
         self::action_form('nrg_save_modules','Save module configuration');
         echo '</form>';self::card_close();
-        self::card_open('Configuration status', 'Core systems and future modules');
+        self::card_open('Configuration status', 'Current configuration');
         self::system_rows();
         echo '<div class="nrg-divider"></div><h3>Cache & Performance</h3><p>LiteSpeed keeps its own cache controls. Change this plugin’s query and purge controls in the Cache tab.</p>';
         echo '<a class="nrg-text-link" href="' . esc_url(self::url('cache')) . '">Open cache controls →</a>';

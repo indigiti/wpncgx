@@ -61,6 +61,7 @@ final class Settings {
             'query_collapse' => 1,
             // Explicit opt-in: ignore client no-cache on cache lookup; does NOT override server response exclusions.
             'ignore_request_no_cache' => 0,
+            'legacy_media_host' => '',
             'drop_query_keys' => "utm*\ngclid\ngbraid\nwbraid\ngad_source\nfbclid\nmsclkid\n_ga\nlmid",
             'protected_query_keys' => "preview\npreview_id\npreview_nonce\naction\nnonce\n_wpnonce\nLSCWP_CTRL\ns\nrest_route",
             'scanner_action' => '404',
@@ -144,6 +145,8 @@ final class Settings {
         foreach (['drop_query_keys','protected_query_keys','scanner_paths','trusted_proxy_cidrs','allowlist','denylist','rules'] as $k) {
             $out[$k] = self::sanitize_multiline((string)($in[$k] ?? ''));
         }
+        $host=is_string($in['legacy_media_host']??null)?strtolower(trim($in['legacy_media_host'])):'';
+        $out['legacy_media_host']=$host!=='' && LegacyMedia::valid_host($host)?$host:'';
         return $out;
     }
 

@@ -18,6 +18,7 @@ spl_autoload_register(static function (string $class): void {
         'ncg\\snapshotstorage' => 'class-ncg-snapshot-storage.php',
         'ncg\\publicbundle' => 'class-ncg-public-bundle.php',
         'ncg\\cacheenvironment' => 'class-ncg-cache-environment.php',
+        'ncg\\legacymedia' => 'class-ncg-legacy-media.php',
     ];
     $key = strtolower($class);
     if (isset($map[$key])) require_once __DIR__ . '/' . $map[$key];

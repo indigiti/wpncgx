@@ -251,3 +251,5 @@
 .nrg-app .nrg-media-types input{margin:0;accent-color:#d42e61}
 .nrg-app .nrg-media-types label:has(input:focus-visible){outline:2px solid #d42e61;outline-offset:2px}
 @media(max-width:540px){.nrg-app .nrg-media-types{grid-template-columns:1fr}}
+
+.nrg-app .nrg-subnav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.nrg-app .nrg-subnav .is-active{font-weight:700;text-decoration:underline}

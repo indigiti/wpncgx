@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Newsroom Guard
- * Description: Newsroom publishing security, editorial approvals, audit intelligence, LiteSpeed caching and origin protection for WordPress.
+ * Description: Cache-first performance and protection for WordPress newsrooms, with optional editorial controls.
  * Version: 1.4.0-rc4
  * Requires at least: 6.2
  * Requires PHP: 7.4

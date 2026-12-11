@@ -184,7 +184,7 @@
     }finally{clearTimeout(timeout);inFlight=false;button.disabled=false;}
   }
   $('ncgv-refresh').addEventListener('click',()=>refresh(true));
-  const auto=$('ncgv-auto');auto.checked=get('auto',true)!==false;
+  const auto=$('ncgv-auto');auto.checked=get('auto',false)===true;
   function schedule(){if(interval!==null)clearInterval(interval);interval=null;if(auto.checked&&!document.hidden)interval=setInterval(()=>refresh(),60000);}
   auto.addEventListener('change',()=>{save('auto',auto.checked);schedule();});
   document.addEventListener('visibilitychange',()=>{schedule();if(auto.checked&&!document.hidden)refresh();});

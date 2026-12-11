@@ -9,3 +9,7 @@ Media > Broken external image URLs generates a temporary Apache/LiteSpeed rule f
 No new background scanner, full-table content search, SQL monitoring or automatic index changes. Identify the external security scanner via Cloudways query/stack evidence; use vendor-supported controls. Existing editorial policies and optional historical metrics remain unchanged. Diagnostics are not server resource monitoring and the overview does not fetch them.
 
 CI archive-scale fixtures are synthetic and disposable; not a production workload forecast. Live Cloudways verification and provider cache acceptance remain mandatory before a stable release.
+
+## RC6 adaptive mode
+
+The Overview and Performance pages name detected active cache plugins; installation alone is not proof that cache is active. On Breeze, configured page caching, Varnish invalidation and link preloading are shown read-only. Cache-first optimisation is ON by default and avoids unused URL calculation on publishing when no LiteSpeed purge callback or configured edge consumer exists. Disable the switch to restore legacy URL calculation. No provider options or cache files are overwritten. Native cache owner remains responsible for invalidation. LiteSpeed-specific controls remain conditional and client no-cache reuse is still opt-in. For Varnish, only the host can verify or modify lookup rules before PHP.

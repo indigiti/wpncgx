@@ -385,7 +385,7 @@ final class Dashboard {
     private static function cache(): void {
         $s=Settings::get_all();
         $providers=CacheEnvironment::providers();
-        $signals=CacheEnvironment::signals();
+        $signals=CacheEnvironment::signals($providers);
         $ls=isset($providers['litespeed-cache/litespeed-cache.php']);
         $breeze=isset($providers['breeze/breeze.php']);
         self::card_open('Automatic cache optimisation','Use your installed cache. No second caching engine or full-content scan.');

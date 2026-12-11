@@ -51,7 +51,7 @@ jobs:
           $WP core install --url=http://localhost:8080 --title="Editorial CI Staging" --admin_user=admin --admin_password=ci_password_do_not_reuse --admin_email=admin@example.invalid --skip-email
           $WP plugin activate news-cache-guard
           $WP option update ncg_editorial_settings '{"master":1,"audit":1,"security":1,"approvals":1,"lock":1,"lock_hours":4,"bypass_ids":"529","retention_days":180,"email_alerts":0}' --format=json
-      - name: Compare RC4 and RC5 on real WordPress HTTP requests
+      - name: Compare RC5 and RC6 on real WordPress HTTP requests
         run: python3 engineering/wp-http-benchmark.py
       - uses: actions/upload-artifact@v4
         if: always()

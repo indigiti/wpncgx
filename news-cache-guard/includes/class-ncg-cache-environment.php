@@ -109,13 +109,13 @@ final class CacheEnvironment {
         return 'No known active page-cache plugin';
     }
 
-    public static function signals(): array {
+    public static function signals(?array $providers=null): array {
         $software=(string)($_SERVER['SERVER_SOFTWARE']??'');
         if (stripos($software,'litespeed')!==false) $origin='LiteSpeed server header';
         elseif (stripos($software,'nginx')!==false) $origin='Nginx server header';
         elseif (stripos($software,'apache')!==false) $origin='Apache server header';
         else $origin='Not identified from PHP server headers';
-        $providers=self::providers();
+        $providers=$providers??self::providers();
         $breeze=isset($providers['breeze/breeze.php']);
         $ls=isset($providers['litespeed-cache/litespeed-cache.php']);
         $legacy_litespeed=LiteSpeed::detected();

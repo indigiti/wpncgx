@@ -1,4 +1,4 @@
-"""CI-only, localhost HTTP regression and RC4/RC5 comparison.
+"""CI-only, localhost HTTP regression and RC5/RC6 comparison.
 
 Uses the pre-created disposable WordPress/MariaDB site. No external traffic or
 production instrumentation. The benchmark does not represent cached HITs.
@@ -20,7 +20,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 SITE = Path("/tmp/ncg-wp-test")
 PLUGIN = SITE / "wp-content/plugins/news-cache-guard"
-BASE = "0858e6e68b8ca91f49456c16122f257bf31a5ef3"
+BASE = "fa8a4c78a065833c102d6d716095f6fe63a9ccdc"
 WP = ["php", "/tmp/wp-cli.phar", "--path=" + str(SITE), "--user=admin"]
 REPORT = ROOT / "engineering-reports/wp-http.json"
 
@@ -95,14 +95,14 @@ def main():
             try:
                 subprocess.run(["tar","-xf",str(archive),"-C",str(d)],check=True)
                 shutil.move(str(d/"news-cache-guard"),str(PLUGIN))
-                with server(d/"rc4.log",d/"rc4.jsonl"):
-                    result["rc4"]=measure(post,d/"rc4.jsonl")
+                with server(d/"rc5.log",d/"rc5.jsonl"):
+                    result["rc5"]=measure(post,d/"rc5.jsonl")
             finally:
                 if PLUGIN.exists():
                     shutil.rmtree(PLUGIN)
                 shutil.move(str(old),str(PLUGIN))
-            with server(d/"rc5.log",d/"rc5.jsonl"):
-                result["rc5"]=measure(post,d/"rc5.jsonl")
+            with server(d/"rc6.log",d/"rc6.jsonl"):
+                result["rc6"]=measure(post,d/"rc6.jsonl")
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                     reads=[pool.submit(read,post) for _ in range(8)]
                     wp("post","update",post,"--post_content=NCG-corrected-fixture-9148")

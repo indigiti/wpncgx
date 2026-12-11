@@ -29,6 +29,20 @@ ncg_perf_assert(!\NCG\Modules::on('worker'),'Module option change takes effect w
 update_option(\NCG\Modules::OPTION,\NCG\Modules::sanitize($initialModules),false);
 ncg_perf_assert(\NCG\Modules::on('worker')===(bool)$initialModules['worker'],
     'Module switch restored without stale value');
+// On an isolated site without a consumer, the default mode must avoid
+// permalink and category URL calculation. Test the same real published post.
+ncg_perf_assert((int)\NCG\Settings::get('cache_first')===1,'Cache-first defaults ON');
+$fixture=wp_insert_post(['post_type'=>'post','post_status'=>'publish','post_title'=>'NCG adaptive cache fixture'],true);
+ncg_perf_assert(!is_wp_error($fixture)&&$fixture>0,'Adaptive cache fixture created');
+$reads=0;
+$probe=static function($url) use (&$reads){++$reads;return $url;};
+add_filter('post_link',$probe,999);
+$purger=new \NCG\Purger();
+$post=get_post($fixture);
+$purger->on_after_insert($fixture,$post,true,$post);
+ncg_perf_assert($reads===0,'No permalink generation without a cache consumer');
+remove_filter('post_link',$probe,999);
+wp_delete_post($fixture,true);
 $urls=[];
 add_action('litespeed_purge_url', static function($url) use (&$urls) {
     $urls[]=$url;

@@ -20,12 +20,12 @@ function wp_is_post_revision($id) {return false;}
 function wp_is_post_autosave($id) {return false;}
 function get_permalink($id) {return 'https://example.invalid/news/'.($id instanceof WP_Post ? $id->post_name : $id).'/';}
 function home_url($path='/') {return 'https://example.invalid'.$path;}
-function wp_get_post_categories($id) {return [3,3];}
+function wp_get_post_categories($id) {++$GLOBALS['perf_category_reads'];return [3,3];}
 function get_category_link($id) {return 'https://example.invalid/category/'.$id.'/';}
 function is_wp_error($value) {return false;}
 function get_feed_link() {return 'https://example.invalid/feed/';}
-function wp_using_ext_object_cache() {return false;}
-function has_action($name) {return false;}
+function wp_using_ext_object_cache() {return !empty($GLOBALS['perf_external']);}
+function has_action($name) {return $name==='litespeed_purge_url' && !empty($GLOBALS['perf_litespeed_listener']) ? 10 : false;}
 function is_multisite() {return false;}
 function is_admin() {return false;}
 function wp_next_scheduled($hook) { ++$GLOBALS['perf_schedule_reads']; return false; }
@@ -85,6 +85,11 @@ perf_check(isset($GLOBALS['perf_hooks']['wp_after_insert_post']) &&
     !isset($GLOBALS['perf_hooks']['transition_post_status']),
     'One post-save-complete hook replaces duplicate purge hooks');
 $post=new WP_Post(123,'publish');
+$GLOBALS['perf_category_reads']=0;
+perf_check(\NCG\Settings::get('cache_first')===1,'Automatic cache-first optimisation defaults ON');
+$purger->on_after_insert(123,$post,false,null);
+perf_check($GLOBALS['perf_category_reads']===0 && !$GLOBALS['perf_actions'],'No unused cache purge lookups without consumer');
+$GLOBALS['perf_litespeed_listener']=true;
 $purger->on_after_insert(123,$post,false,null);
 $urls=array_values(array_map(static fn($a)=>$a[1],array_filter(
     $GLOBALS['perf_actions'],static fn($a)=>$a[0]==='litespeed_purge_url')));
@@ -123,6 +128,24 @@ $GLOBALS['perf_options'][1]['active_plugins']=[];
 perf_check(\NCG\CacheEnvironment::signals()['integration']==='LiteSpeed integration detected',
     'LiteSpeed-only integration remains visible');
 unset($_SERVER['X-LSCACHE']);
+$GLOBALS['perf_options'][1]['active_plugins']=['wp-rocket/wp-rocket.php','cache-enabler/cache-enabler.php'];
+perf_check(\NCG\CacheEnvironment::provider_name(\NCG\CacheEnvironment::providers())==='WP Rocket + Cache Enabler','Detected names reflect active cache plugins');
+$GLOBALS['perf_options'][1]['active_plugins']=['breeze/breeze.php'];
+$GLOBALS['perf_options'][1]['breeze_basic_settings']=['breeze-active'=>'1'];
+perf_check(\NCG\CacheEnvironment::signals()['page_cache']==='On (configured)','Breeze setting read-only state detected');
+$GLOBALS['perf_options'][1]['breeze_varnish_cache']=['auto-purge-varnish'=>'1','breeze-varnish-server-ip'=>'secret-address'];
+perf_check(\NCG\CacheEnvironment::varnish_hint(true)==='Unverified — Breeze automatic Varnish purge configured ON','Varnish configuration reported without claiming a HIT');
+$_SERVER['HTTP_X_VARNISH']='spoof';
+perf_check(strpos(\NCG\CacheEnvironment::varnish_hint(false),'Unverified')===0,'Header hint cannot certify Varnish');
+unset($_SERVER['HTTP_X_VARNISH']);
+$GLOBALS['perf_options'][1]['active_plugins']=['redis-cache/redis-cache.php'];
+perf_check(strpos(\NCG\CacheEnvironment::object_cache()['label'],'external object cache not active')!==false,'Installed Redis plugin is not proof of active backend');
+$GLOBALS['perf_external']=true;
+perf_check(\NCG\CacheEnvironment::object_cache()['label']==='External object cache configured — backend unverified','Unknown external object cache not falsely named Redis');
+$GLOBALS['wp_object_cache']=new class { public function redis_status(){return true;} };
+perf_check(\NCG\CacheEnvironment::object_cache()['label']==='Redis Object Cache — connection reported active','Existing Redis connection status identified');
+unset($GLOBALS['wp_object_cache']);
+$GLOBALS['perf_external']=false;
 perf_check(strpos($signals['varnish'],'Unverified')===0 &&
     strpos($signals['edge'],'Unverified')===0,'PHP hints do not assert Varnish/Cloudflare cache availability');
 $GLOBALS['perf_schedule_reads']=0;

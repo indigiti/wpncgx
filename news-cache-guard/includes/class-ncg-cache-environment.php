@@ -74,41 +74,132 @@ final class CacheEnvironment {
         }
     }
 
-    public static function signals(): array {
-        $software = (string)($_SERVER['SERVER_SOFTWARE'] ?? '');
-        if (stripos($software, 'litespeed') !== false) $origin = 'LiteSpeed server header';
-        elseif (stripos($software, 'nginx') !== false) $origin = 'Nginx server header';
-        elseif (stripos($software, 'apache') !== false) $origin = 'Apache server header';
-        else $origin = 'Not identified from PHP server headers';
+    private static function active_plugins(): array {
+        $active=(array)get_option('active_plugins',[]);
+        if (function_exists('is_multisite') && is_multisite())
+            $active=array_merge($active,array_keys((array)get_site_option('active_sitewide_plugins',[])));
+        return $active;
+    }
 
-        // Plugin activation is only a hint: Varnish and edge caching cannot be
-        // verified by looking at a WordPress plugin list or PHP response.
-        $active = (array)get_option('active_plugins', []);
-        $breeze = in_array('breeze/breeze.php', $active, true);
-        $network=[];
-        if (function_exists('is_multisite') && is_multisite()) {
-            $network = (array)get_site_option('active_sitewide_plugins', []);
-            $breeze = $breeze || array_key_exists('breeze/breeze.php', $network);
+    /** Configuration evidence only; does not connect, ping, scan or flush Redis. */
+    public static function object_cache(): array {
+        $active=self::active_plugins();
+        $external=function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache();
+        global $wp_object_cache;
+        $runtime=is_object($wp_object_cache)?get_class($wp_object_cache):'';
+        $pro=defined('ObjectCachePro\Version') ||
+            strpos($runtime,'ObjectCachePro\\')===0 || strpos($runtime,'RedisCachePro\\')===0;
+        $redis=is_object($wp_object_cache) && is_callable([$wp_object_cache,'redis_status']);
+        $name=$pro?'Object Cache Pro':($redis?'Redis Object Cache':'External object cache');
+        if ($external && ($pro||$redis)) {
+            $label=$name.' — external cache configured; connection unverified';
+            if ($redis && !$pro) {
+                // Redis Object Cache reports its existing connection state, no new ping.
+                try {
+                    $label=$name.($wp_object_cache->redis_status()?' — connection reported active':' — connection reported unavailable');
+                } catch (\Throwable $e) { /* retain unverified state */ }
+            }
+        } elseif ($external) {
+            $label='External object cache configured — backend unverified';
+        } elseif ($pro || in_array('object-cache-pro/object-cache-pro.php',$active,true) ||
+            in_array('redis-cache/redis-cache.php',$active,true)) {
+            $label='Redis/Object Cache Pro plugin detected — external object cache not active';
+        } else {
+            $label='No external object cache detected';
         }
+        return ['label'=>$label,'external'=>$external];
+    }
 
-        $providers = ['wp-rocket/wp-rocket.php'=>'WP Rocket','wp-super-cache/wp-cache.php'=>'WP Super Cache','w3-total-cache/w3-total-cache.php'=>'W3 Total Cache','flying-press/flying-press.php'=>'FlyingPress'];
-        $other=[];
-        foreach ($providers as $file=>$label) {
-            if (in_array($file,$active,true)||isset($network[$file])) $other[]=$label;
+    /** Only configuration / untrusted header hints: never use these to grant access. */
+    public static function varnish_hint(bool $breeze): string {
+        $active=self::active_plugins();
+        if ($breeze) {
+            $option=get_option('breeze_varnish_cache',[]);
+            if (is_array($option) && array_key_exists('auto-purge-varnish',$option)) {
+                $v=$option['auto-purge-varnish'];
+                if (in_array($v,[1,'1',true],true)) return 'Unverified — Breeze automatic Varnish purge configured ON';
+                if (in_array($v,[0,'0',false],true)) return 'Unverified — Breeze automatic Varnish purge configured OFF';
+            }
         }
-        $litespeed = LiteSpeed::detected();
-        return [
-            'origin' => $origin,
-            'other' => $other ? implode(', ',$other).' — detected only; provider owns caching' : 'No additional known page-cache plugin listed',
-            'integration' => $litespeed && $breeze ? 'LiteSpeed and Breeze signals detected — verify which plugin owns page caching'
-                : ($litespeed ? 'LiteSpeed integration detected'
-                    : ($breeze ? 'Breeze detected — Breeze owns its cache settings and purges' : ($other ? 'Other cache provider detected — no automatic integration' : 'No supported page-cache plugin detected'))),
-            'litespeed' => $litespeed
-                ? 'LiteSpeed integration signal detected (HIT not verified)'
-                : 'LiteSpeed integration not detected',
-            'breeze' => $breeze ? 'Breeze is listed as active' : 'Breeze not listed as active',
-            'varnish' => 'Unverified from PHP; inspect Cloudways and response headers',
-            'edge' => 'Unverified from PHP; inspect Cloudflare response headers',
+        if (in_array('varnish-http-purge/varnish-http-purge.php',$active,true))
+            return 'Unverified — proxy purge plugin detected';
+        if (!empty($_SERVER['HTTP_X_VARNISH']) || stripos((string)($_SERVER['HTTP_VIA']??''),'varnish')!==false)
+            return 'Unverified — Varnish request-header hint; confirm with hosting';
+        return 'Unverified from PHP; inspect hosting cache and response headers';
+    }
+
+    /** Only active plugins, including network-active plugins. No file scan or remote request. */
+    public static function providers(): array {
+        $active=self::active_plugins();
+        $known=[
+            'litespeed-cache/litespeed-cache.php'=>'LiteSpeed Cache',
+            'breeze/breeze.php'=>'Breeze',
+            'wp-rocket/wp-rocket.php'=>'WP Rocket',
+            'wp-super-cache/wp-cache.php'=>'WP Super Cache',
+            'w3-total-cache/w3-total-cache.php'=>'W3 Total Cache',
+            'flying-press/flying-press.php'=>'FlyingPress',
+            'wp-fastest-cache/wpFastestCache.php'=>'WP Fastest Cache',
+            'cache-enabler/cache-enabler.php'=>'Cache Enabler',
+            'wp-optimize/wp-optimize.php'=>'WP-Optimize',
+            'hummingbird-performance/wp-hummingbird.php'=>'Hummingbird',
+            'sg-cachepress/sg-cachepress.php'=>'Speed Optimizer',
+            'nitropack/main.php'=>'NitroPack',
+            'swift-performance-lite/performance.php'=>'Swift Performance Lite',
+            'swift-performance/performance.php'=>'Swift Performance',
+            'wp-cloudflare-page-cache/wp-cloudflare-super-page-cache.php'=>'Super Page Cache',
         ];
+        $found=[];
+        foreach ($known as $file=>$label) if (in_array($file,$active,true)) $found[$file]=$label;
+        // Runtime hook/constant is integration evidence, unlike a web-server header.
+        if (defined('LSCWP_V') || has_action('litespeed_init')!==false)
+            $found['litespeed-cache/litespeed-cache.php']='LiteSpeed Cache';
+        return $found;
+    }
+
+    public static function provider_name(array $providers): string {
+        if ($providers) return implode(' + ',array_values($providers));
+        return 'No known active page-cache plugin';
+    }
+
+    public static function signals(?array $providers=null): array {
+        $software=(string)($_SERVER['SERVER_SOFTWARE']??'');
+        if (stripos($software,'litespeed')!==false) $origin='LiteSpeed server header';
+        elseif (stripos($software,'nginx')!==false) $origin='Nginx server header';
+        elseif (stripos($software,'apache')!==false) $origin='Apache server header';
+        else $origin='Not identified from PHP server headers';
+        $providers=$providers??self::providers();
+        $breeze=isset($providers['breeze/breeze.php']);
+        $ls=isset($providers['litespeed-cache/litespeed-cache.php']);
+        $legacy_litespeed=LiteSpeed::detected();
+        $integration=$providers ? self::provider_name($providers).' — provider owns caching' :
+            'No supported page-cache plugin detected';
+        if ($breeze && $legacy_litespeed) $integration='LiteSpeed and Breeze signals detected — verify page cache owner';
+        elseif ($breeze && count($providers)===1) $integration='Breeze detected — Breeze owns its cache settings and purges';
+        elseif ($legacy_litespeed && !$providers) $integration='LiteSpeed integration detected';
+        elseif ($ls && count($providers)===1) $integration='LiteSpeed integration detected';
+        $result=[
+            'provider'=>self::provider_name($providers),
+            'origin'=>$origin,
+            'integration'=>$integration,
+            'litespeed'=>$legacy_litespeed?'LiteSpeed integration signal detected (HIT not verified)':'LiteSpeed integration not detected',
+            'breeze'=>$breeze?'Breeze is listed as active':'Breeze not listed as active',
+            'varnish'=>self::varnish_hint($breeze),
+            'edge'=>'Unverified from PHP; inspect CDN response headers',
+            'object_cache'=>self::object_cache()['label'],
+            'dropin'=>defined('WP_CACHE') && WP_CACHE && defined('WP_CONTENT_DIR') && is_file(WP_CONTENT_DIR.'/advanced-cache.php')
+                ? 'WordPress cache drop-in present (owner and HIT unverified)' : 'WordPress cache drop-in not confirmed',
+        ];
+        if ($breeze) {
+            // Read only known scalar settings. Never expose tokens or rewrite provider configuration.
+            $basic=get_option('breeze_basic_settings',[]);
+            $varnish=get_option('breeze_varnish_cache',[]);
+            $preload=get_option('breeze_preload_settings',[]);
+            foreach (['page_cache'=>[$basic,'breeze-active'],'auto_purge'=>[$varnish,'auto-purge-varnish'],'link_preload'=>[$preload,'breeze-preload-links']] as $key=>$pair) {
+                [$option,$field]=$pair;
+                $value=is_array($option)?($option[$field]??null):null;
+                $result[$key]=in_array($value,[1,'1',true],true)?'On (configured)':(in_array($value,[0,'0',false],true)?'Off (configured)':'Unknown');
+            }
+        }
+        return $result;
     }
 }

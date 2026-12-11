@@ -59,6 +59,7 @@ final class Settings {
             'excess_action' => '429',
             'retry_after' => 60,
             'query_collapse' => 1,
+            'cache_first' => 1,
             // Explicit opt-in: ignore client no-cache on cache lookup; does NOT override server response exclusions.
             'ignore_request_no_cache' => 0,
             'legacy_media_host' => '',
@@ -110,6 +111,7 @@ final class Settings {
             'purge_home','purge_categories','purge_feeds','purge_sitemap','debug_headers'
         ];
         foreach ($bools as $k) $out[$k] = empty($in[$k]) ? 0 : 1;
+        $out['cache_first']=array_key_exists('cache_first',$in)?(empty($in['cache_first'])?0:1):1;
 
         $ints = [
             'origin_threshold' => [1,10000], 'origin_window' => [5,3600],

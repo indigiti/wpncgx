@@ -14,6 +14,13 @@ jobs:
   wordpress-api-integration:
     runs-on: ubuntu-24.04
     services:
+      redis:
+        image: redis:7.0
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=10
       mariadb:
         image: mariadb:10.11
         env:
@@ -33,7 +40,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mysqli, mbstring, curl, zip
+          extensions: mysqli, mbstring, curl, zip, redis
           coverage: none
       - name: Download WordPress and WP-CLI into an ephemeral test site
         run: |
@@ -51,7 +58,7 @@ jobs:
           $WP core install --url=http://localhost:8080 --title="Editorial CI Staging" --admin_user=admin --admin_password=ci_password_do_not_reuse --admin_email=admin@example.invalid --skip-email
           $WP plugin activate news-cache-guard
           $WP option update ncg_editorial_settings '{"master":1,"audit":1,"security":1,"approvals":1,"lock":1,"lock_hours":4,"bypass_ids":"529","retention_days":180,"email_alerts":0}' --format=json
-      - name: Compare RC4 and RC5 on real WordPress HTTP requests
+      - name: Compare RC5 and RC6 on real WordPress HTTP requests
         run: python3 engineering/wp-http-benchmark.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -357,6 +364,36 @@ jobs:
             sleep 1
           done
           NCG_PLAYWRIGHT_MODULE=/tmp/ncg-browser/node_modules/playwright node news-cache-guard/tests/visual-browser.cjs
+      - name: Verify Redis Object Cache on isolated Redis service
+        run: |
+          set -euo pipefail
+          WP="php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test"
+          $WP config set WP_REDIS_HOST 127.0.0.1
+          $WP config set WP_REDIS_PORT 6379 --raw
+          $WP config set WP_REDIS_PREFIX ncg-ci:
+          $WP config set WP_REDIS_CLIENT phpredis
+          $WP plugin install redis-cache --version=2.7.0 --activate
+          # This is an ephemeral service and site. Never enable or flush a live cache.
+          $WP redis enable
+          trap 'rm -f /tmp/ncg-wp-test/wp-content/object-cache.php' EXIT
+          $WP eval '
+            if (!wp_using_ext_object_cache()) WP_CLI::error("Redis drop-in not active");
+            $s=\NCG\CacheEnvironment::object_cache();
+            if (!$s["external"] || strpos($s["label"],"Redis Object Cache")!==0)
+              WP_CLI::error("Redis backend not detected: ".$s["label"]);
+            if (!\NCG\Counter::atomic_probe()["ok"]) WP_CLI::error("Redis atomic probe failed");
+            \NCG\Counter::set_flag("ci_cross_request","test",60);
+            WP_CLI::success("Redis backend detected; atomic probe and expiring flag passed");
+          '
+          $WP eval '
+            if (!\NCG\Counter::has_flag("ci_cross_request","test"))
+              WP_CLI::error("Redis flag failed to persist across PHP processes");
+            \NCG\Counter::delete_flag("ci_cross_request","test");
+            WP_CLI::success("Redis flag visible from separate PHP process");
+          '
+          rm -f /tmp/ncg-wp-test/wp-content/object-cache.php
+          $WP plugin deactivate redis-cache
+          trap - EXIT
       - name: Test 500,000 and 1,000,000 posts on disposable MariaDB
         timeout-minutes: 12
         run: php /tmp/wp-cli.phar --path=/tmp/ncg-wp-test eval-file /tmp/ncg-wp-test/wp-content/plugins/news-cache-guard/tests/wp-archive-scale.php

@@ -74,6 +74,24 @@ final class Counter {
         return is_numeric($v)&&$v>=0?(int)$v:null;
     }
 
+    /** Read-only metrics batch; never batch enforcement counters or alter TTL. */
+    public static function stat_samples(array $names): array {
+        $out=array_fill_keys($names,null);
+        if (!self::available()) return $out;
+        if (!function_exists('wp_cache_supports')||!wp_cache_supports('get_multiple')) {
+            foreach ($names as $name) $out[$name]=self::stat_sample($name);
+            return $out;
+        }
+        $keys=[]; $day=gmdate('Ymd');
+        foreach ($names as $name) $keys[$name]=self::key('stat',$name,$day);
+        $values=wp_cache_get_multiple(array_values($keys),self::GROUP);
+        foreach ($keys as $name=>$key) {
+            $v=$values[$key]??null;
+            $out[$name]=is_numeric($v)&&$v>=0?(int)$v:null;
+        }
+        return $out;
+    }
+
     /** Manual, read-only-to-site diagnostic. Writes only short-lived object-cache keys. */
     public static function atomic_probe(): array {
         if (!self::available()) return ['ok' => false, 'reason' => 'No persistent object cache configured'];

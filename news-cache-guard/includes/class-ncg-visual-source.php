@@ -18,11 +18,12 @@ final class VisualSource {
         $v=[];
         $v+=self::isolated(static function(): array {
             $out=[];
-            foreach (['origin_requests'=>'origin_requests','blocked_429'=>'429','blocked_403'=>'403',
+            $map=['origin_requests'=>'origin_requests','blocked_429'=>'429','blocked_403'=>'403',
                 'would_block'=>'would_block','scanner_rejected'=>'scanner_rejected','xmlrpc_rejected'=>'xmlrpc_rejected',
                 'origin_404'=>'origin_404','protected_origins'=>'protected_origins',
-                'fresh_regeneration_permission'=>'fresh_regeneration_permission'] as $key=>$name)
-                $out[$key]=Counter::stat_sample($name);
+                'fresh_regeneration_permission'=>'fresh_regeneration_permission'];
+            $samples=Counter::stat_samples(array_values($map));
+            foreach ($map as $key=>$name) $out[$key]=$samples[$name]??null;
             return $out;
         });
         $v+=self::isolated(static function(): array {

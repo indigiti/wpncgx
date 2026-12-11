@@ -4,6 +4,11 @@ namespace NCG;
 if (!defined('ABSPATH')) exit;
 spl_autoload_register(static function (string $class): void {
     static $map = [
+        'ncg\\ip' => 'class-ncg-ip.php',
+        'ncg\\counter' => 'class-ncg-counter.php',
+        'ncg\\litespeed' => 'class-ncg-litespeed.php',
+        'ncg\\htaccess' => 'class-ncg-htaccess.php',
+        'ncg\\autoloadpolicy' => 'class-ncg-autoload-policy.php',
         'ncg\\resourcebudget' => 'class-ncg-resource-budget.php',
         'ncg\\admin' => 'class-ncg-admin.php',
         'ncg\\dashboard' => 'class-ncg-dashboard.php',

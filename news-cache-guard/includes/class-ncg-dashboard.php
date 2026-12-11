@@ -438,8 +438,47 @@ final class Dashboard {
         self::checkbox('purge_feeds','Purge feeds',!!$s['purge_feeds']);
         self::checkbox('purge_sitemap','Purge sitemaps',!!$s['purge_sitemap']);
         self::action_form('nrg_save_core');echo '</form>';self::card_close();echo '</div>';
+        self::warm_profile();
         self::autoload_audit();
+        self::autoload_policy();
         self::note('Check the generated .htaccess block and Cloudflare behaviour after every cache-rule change.', 'warning');
+    }
+
+    private static function warm_profile(): void {
+        self::card_open('Resource efficiency — private snapshot worker','Cooperative limits apply only to optional warming, never publishing or protection.');
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="ncg_snapshot_settings"><input type="hidden" name="operation" value="warm_profile">';
+        wp_nonce_field('ncg_snapshot_settings');
+        echo '<label>Worker profile <select name="warm_profile">';
+        $current=ResourceBudget::profile();
+        foreach (ResourceBudget::profiles() as $name=>$limits) {
+            echo '<option value="'.esc_attr($name).'" '.selected($current,$name,false).'>'.esc_html(ucfirst($name).' — '.$limits[0].'s / '.$limits[1].' MiB / '.$limits[2].' items').'</option>';
+        }
+        echo '</select></label>'; submit_button('Save worker profile','secondary'); echo '</form>';
+        echo '<p class="nrg-footnote">One warm worker per site storage; checkpoints resume through existing cron reconciliation. Soft limits between items, not hard PHP or host limits. Oversized records retain native fallback.</p>';
+        self::card_close();
+    }
+
+    private static function autoload_policy(): void {
+        self::card_open('Optional autoload optimisation','Only the plugin-owned historical metrics option is eligible. Core and third-party options are never modified.');
+        if (!AutoloadPolicy::supported()) {
+            self::note('WordPress 6.6+ autoload API required. Read-only audit remains available.');
+        } else {
+            if (($_SERVER['REQUEST_METHOD']??'')==='POST' && isset($_POST['nrg_autoload_policy'])) {
+                $nonce=$_POST['nrg_autoload_policy_nonce']??'';
+                if (!is_string($nonce)||!wp_verify_nonce(wp_unslash($nonce),'nrg_autoload_policy')) self::note('Invalid request.','warning');
+                else {
+                    $op=$_POST['nrg_autoload_policy'];
+                    $ok=$op==='disable'?AutoloadPolicy::disable():($op==='restore'?AutoloadPolicy::restore():false);
+                    self::note($ok?'Autoload operation verified.':'No verified change; inspect the audit.');
+                }
+            }
+            echo '<form method="post" action="'.esc_url(self::url('cache')).'">';
+            wp_nonce_field('nrg_autoload_policy','nrg_autoload_policy_nonce');
+            echo '<button type="submit" class="button" name="nrg_autoload_policy" value="disable">Exclude historical metrics from autoload</button> ';
+            echo '<button type="submit" class="button" name="nrg_autoload_policy" value="restore">Restore previous autoload eligibility</button></form>';
+            echo '<p class="nrg-footnote">Explicit administrator action. No option values deleted. Rollback restores effective on/off eligibility, not the original automatic flag spelling.</p>';
+        }
+        self::card_close();
     }
 
     private static function autoload_audit(): void {
@@ -640,22 +679,23 @@ final class Dashboard {
         ];
     }
 
-    private static function query_events(array $f,bool $alerts,int $limit,int $offset): array {
+    private static function query_events(array $f,bool $alerts,int $limit,int $offset,int $before_id=0): array {
         $where=['1=1'];$args=[];
         if ($alerts) $where[]="severity IN ('warning','critical')";
         if ($f['after']){$where[]='created_utc >= %s';$args[]=$f['after'].' 00:00:00';}
         if ($f['before']){$where[]='created_utc < %s';$date=\DateTimeImmutable::createFromFormat('!Y-m-d',$f['before'],new \DateTimeZone('UTC'));$args[]=$date->modify('+1 day')->format('Y-m-d 00:00:00');}
         if ($f['actor']){$where[]='actor_id = %d';$args[]=$f['actor'];}
         if ($f['event']){$where[]='action = %s';$args[]=$f['event'];}
+        if ($before_id>0) {$where[]='id < %d';$args[]=$before_id;}
         $args[]=min(5001,max(1,$limit));$args[]=max(0,$offset);
         $sql=' WHERE '.implode(' AND ',$where).' ORDER BY id DESC LIMIT %d OFFSET %d';
         return [$sql,$args];
     }
 
-    private static function events(array $filters,bool $alerts,int $limit,int $offset): array {
+    private static function events(array $filters,bool $alerts,int $limit,int $offset,int $before_id=0): array {
         global $wpdb;
         $table=Editorial::table('events');
-        [$where,$args]=self::query_events($filters,$alerts,$limit,$offset);
+        [$where,$args]=self::query_events($filters,$alerts,$limit,$offset,$before_id);
         return (array)$wpdb->get_results($wpdb->prepare("SELECT * FROM $table".$where,...$args));
     }
 
@@ -1128,17 +1168,32 @@ final class Dashboard {
         if (!self::tables_ready()) wp_die('Audit table missing; export unavailable.',503);
         $filters=self::filters();
         $alerts=!empty($_POST['alerts_only']);
-        $rows=self::events($filters,$alerts,5000,0);
+        // Keyset pages bound row memory and avoid offset drift from concurrent inserts.
         nocache_headers();
         header('Content-Type: text/csv; charset=UTF-8');
         header('X-Content-Type-Options: nosniff');
         header('Content-Disposition: attachment; filename="newsroom-guard-audit-'.gmdate('Ymd-His').'.csv"');
         $out=fopen('php://output','w');
         fputcsv($out,['Time UTC','Action','Post ID','Actor user ID','Source','Client IP','Severity','Details JSON']);
-        foreach($rows as $r){
-            $values=[$r->created_utc,$r->action,(int)$r->post_id,(int)$r->actor_id,
-                $r->source,$r->ip,$r->severity,$r->details];
-            fputcsv($out,array_map([self::class,'safe_csv'],$values));
+        global $wpdb;
+        $cursor=0; $remaining=5000;
+        while ($remaining>0) {
+            $limit=min(100,$remaining);
+            $rows=self::events($filters,$alerts,$limit,0,$cursor);
+            if ($wpdb->last_error!=='') {
+                fputcsv($out,['','EXPORT INCOMPLETE','','','','','error','Database read failed']);
+                break;
+            }
+            if (!$rows) break;
+            foreach ($rows as $r) {
+                $values=[$r->created_utc,$r->action,(int)$r->post_id,(int)$r->actor_id,
+                    $r->source,$r->ip,$r->severity,$r->details];
+                fputcsv($out,array_map([self::class,'safe_csv'],$values));
+                $cursor=(int)$r->id; --$remaining;
+            }
+            if (count($rows)<$limit) break;
+            unset($rows);
+            if (connection_aborted()) break;
         }
         fclose($out);
         exit;

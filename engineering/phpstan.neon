@@ -1,0 +1,8 @@
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+parameters:
+    level: 0
+    paths:
+        - ../news-cache-guard/includes
+        - ../news-cache-guard/news-cache-guard.php
+    phpVersion: 70400
